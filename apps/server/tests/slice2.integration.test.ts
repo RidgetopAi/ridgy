@@ -104,10 +104,18 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     assert.equal(cfgRes.json().subscriptionCount, 1);
 
     // 5. Agent tools: web_search + create_todo + list_todos + complete_todo
+    const toolServices = {
+      memoryService: ctx.memoryService,
+      todosService: ctx.todosService,
+      calendarService: ctx.calendarService,
+      gmailService: ctx.gmailService,
+    };
     const toolCtx = {
       userId: user.id,
       memoryConversationId: '00000000-0000-0000-0000-000000000000',
       modelTier: 'hydrogen' as const,
+      gmailSendEnabled: false,
+      defaultTimezone: 'America/New_York',
       onReportCreated: () => {},
       escalateToNeon: async (p: string) => p,
       webSearch: async (query: string) => ({
@@ -120,8 +128,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     const searchRes = await executeAgentTool(
       'web_search',
       { query: 'small interior design studios Roanoke VA' },
-      ctx.memoryService,
-      ctx.todosService,
+      toolServices,
       toolCtx
     );
     assert.equal(searchRes.ok, true);
@@ -130,8 +137,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     const agentCreate = await executeAgentTool(
       'create_todo',
       { title: 'Send PDF playbook to Brian', priority: 'normal', domain: 'work' },
-      ctx.memoryService,
-      ctx.todosService,
+      toolServices,
       toolCtx
     );
     assert.equal(agentCreate.ok, true);
@@ -140,8 +146,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     const agentList = await executeAgentTool(
       'list_todos',
       { status: 'open' },
-      ctx.memoryService,
-      ctx.todosService,
+      toolServices,
       toolCtx
     );
     assert.equal(agentList.ok, true);
@@ -150,8 +155,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     const agentComplete = await executeAgentTool(
       'complete_todo',
       { todo_id: createdId },
-      ctx.memoryService,
-      ctx.todosService,
+      toolServices,
       toolCtx
     );
     assert.equal(agentComplete.ok, true);

@@ -22,6 +22,12 @@ import { registerVoiceRoutes } from './modules/voice/voice.routes.js';
 import { PushService } from './modules/todos/push.service.js';
 import { TodosService } from './modules/todos/todos.service.js';
 import { registerTodosRoutes } from './modules/todos/todos.routes.js';
+import { GoogleAuthService } from './modules/google/google-auth.service.js';
+import { CalendarService } from './modules/google/calendar.service.js';
+import { GmailService } from './modules/google/gmail.service.js';
+import { registerGoogleRoutes } from './modules/google/google.routes.js';
+import { SettingsService } from './modules/settings/settings.service.js';
+import { registerSettingsRoutes } from './modules/settings/settings.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,6 +51,10 @@ export interface RidgyAppContext {
   memoryService: MemoryService;
   todosService: TodosService;
   pushService: PushService;
+  googleAuthService: GoogleAuthService;
+  calendarService: CalendarService;
+  gmailService: GmailService;
+  settingsService: SettingsService;
   chatService: ChatService;
   voiceService: VoiceService;
   close: () => Promise<void>;
@@ -95,8 +105,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     todosService.startReminderScheduler(config.reminderPollMs);
   }
 
+  const googleAuthService = new GoogleAuthService(pool, config);
+  const calendarService = new CalendarService(googleAuthService);
+  const gmailService = new GmailService(googleAuthService);
+  const settingsService = new SettingsService(pool, config, pushService, googleAuthService);
+
   const agentClient =
-    options.agentClient ?? new GeminiAgentClient(config, memoryService, todosService);
+    options.agentClient ??
+    new GeminiAgentClient(
+      config,
+      { memoryService, todosService, calendarService, gmailService },
+      settingsService
+    );
   const chatService = new ChatService(
     pool,
     memoryService,
@@ -122,6 +142,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   registerAuthRoutes(app, authService);
   registerMemoryRoutes(app, authService, memoryService);
   registerTodosRoutes(app, authService, todosService, pushService);
+  registerSettingsRoutes(app, authService, settingsService);
+  registerGoogleRoutes(app, authService, googleAuthService, calendarService, gmailService);
   registerChatRoutes(app, authService, chatService);
   registerVoiceRoutes(app, authService, voiceService);
 
@@ -165,6 +187,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     memoryService,
     todosService,
     pushService,
+    googleAuthService,
+    calendarService,
+    gmailService,
+    settingsService,
     chatService,
     voiceService,
     close,

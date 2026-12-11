@@ -1,9 +1,8 @@
 import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import type { InlineReport, ModelTier, Mrp, WebSearchResult, WebSearchSource } from '@ridgy/shared';
 import type { ServerConfig } from '../config/env.js';
-import type { MemoryService } from '../modules/memory/memory.service.js';
-import type { TodosService } from '../modules/todos/todos.service.js';
-import { buildAgentToolDeclarations, executeAgentTool } from './tools.js';
+import type { SettingsService } from '../modules/settings/settings.service.js';
+import { buildAgentToolDeclarations, executeAgentTool, type ToolServices } from './tools.js';
 
 export interface RunAgentTurnInput {
   userId: string;
@@ -48,6 +47,7 @@ export function buildSystemInstruction(
     `Current date/time (ISO UTC): ${new Date().toISOString()}. Use this when interpreting relative dates like "tomorrow" or "next Tuesday".`,
     'Use `web_search` whenever the user asks for live web information, local business listings, current prices, news, or anything that should be verified rather than guessed — and cite source links when presenting results.',
     'Use `create_todo`, `list_todos`, and `complete_todo` when the user wants to track tasks, follow-ups, or scheduled push reminders.',
+    'Use Google Calendar (`calendar_list_events`, `calendar_create_event`, `calendar_update_event`) and Gmail (`gmail_search`, `gmail_read_thread`, `gmail_create_draft`) tools when the user asks about their schedule, emails, or wants to draft a message.',
     'When a response calls for a structured document, plan, checklist, or comparison, call `create_report` to attach an inline Markdown Report View and keep your main chat reply brief.',
     'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
     modelTier === 'neon'
@@ -83,8 +83,8 @@ export class GeminiAgentClient implements AgentClient {
 
   constructor(
     private readonly config: ServerConfig,
-    private readonly memoryService: MemoryService,
-    private readonly todosService: TodosService
+    private readonly toolServices: ToolServices,
+    private readonly settingsService: SettingsService
   ) {
     this.ai = config.geminiApiKey ? new GoogleGenAI({ apiKey: config.geminiApiKey }) : null;
   }
@@ -101,13 +101,16 @@ export class GeminiAgentClient implements AgentClient {
       return this.runMockTurn(input, model, reports);
     }
 
+    const userSettings = await this.settingsService.getSettings(input.userId);
     const systemInstruction = buildSystemInstruction(
       input.passiveBriefing,
       input.threadSummary,
       input.modelTier
     );
     const contents = buildConversationContents(input.verbatimHistory, input.userText);
-    const toolDeclarations = buildAgentToolDeclarations(input.modelTier);
+    const toolDeclarations = buildAgentToolDeclarations(input.modelTier, {
+      gmailSendEnabled: userSettings.gmailSendEnabled,
+    });
 
     let fullText = '';
     const maxRounds = 5;
@@ -164,12 +167,13 @@ export class GeminiAgentClient implements AgentClient {
         const result = await executeAgentTool(
           fc.name,
           fc.args,
-          this.memoryService,
-          this.todosService,
+          this.toolServices,
           {
             userId: input.userId,
             memoryConversationId: input.memoryConversationId,
             modelTier: input.modelTier,
+            gmailSendEnabled: userSettings.gmailSendEnabled,
+            defaultTimezone: userSettings.defaultTimezone,
             onReportCreated: (report) => {
               reports.push(report);
               input.onReportCreated(report);
@@ -338,12 +342,13 @@ export class GeminiAgentClient implements AgentClient {
             '2. Pin or save this MRP to keep the report handy.',
           ].join('\n'),
         },
-        this.memoryService,
-        this.todosService,
+        this.toolServices,
         {
           userId: input.userId,
           memoryConversationId: input.memoryConversationId,
           modelTier: input.modelTier,
+          gmailSendEnabled: false,
+          defaultTimezone: 'America/New_York',
           onReportCreated: (r) => {
             reports.push(r);
             input.onReportCreated(r);

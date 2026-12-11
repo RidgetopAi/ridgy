@@ -172,3 +172,90 @@ export interface WebSearchResult {
   summary: string;
   sources: WebSearchSource[];
 }
+
+// === Slice 3: User Settings & Google Workspace (Multi-Account Calendar + Gmail) ===
+
+export interface UserSettings {
+  gmailSendEnabled: boolean;
+  defaultTimezone: string;
+  updatedAt: string;
+}
+
+export interface UpdateUserSettingsRequest {
+  gmailSendEnabled?: boolean;
+  defaultTimezone?: string;
+}
+
+export interface GoogleAccountSummary {
+  id: string;
+  email: string;
+  label: string | null;
+  isPrimary: boolean;
+  scopes: string[];
+  connectedAt: string;
+  updatedAt: string;
+}
+
+export interface SystemConfigStatus {
+  settings: UserSettings;
+  models: {
+    hydrogen: string;
+    neon: string;
+    stt: string;
+    geminiConfigured: boolean;
+  };
+  memory: {
+    embeddingModel: string;
+    subqConfigured: boolean;
+    consolidationInactivityMinutes: number;
+  };
+  push: {
+    vapidConfigured: boolean;
+    subscriptionCount: number;
+  };
+  google: {
+    oauthConfigured: boolean;
+    redirectUri: string;
+    accounts: GoogleAccountSummary[];
+  };
+}
+
+export interface CalendarEventItem {
+  id: string;
+  accountEmail: string;
+  accountLabel: string | null;
+  calendarId: string;
+  summary: string;
+  description: string | null;
+  location: string | null;
+  start: string;
+  end: string;
+  allDay: boolean;
+  htmlLink: string | null;
+}
+
+export interface GmailMessageSummary {
+  id: string;
+  threadId: string;
+  accountEmail: string;
+  accountLabel: string | null;
+  subject: string;
+  from: string;
+  to: string;
+  date: string;
+  snippet: string;
+  unread: boolean;
+}
+
+export interface GmailThreadDetail {
+  threadId: string;
+  accountEmail: string;
+  subject: string;
+  messages: Array<{
+    id: string;
+    from: string;
+    to: string;
+    date: string;
+    bodyText: string;
+  }>;
+}

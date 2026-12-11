@@ -1,13 +1,17 @@
 import type {
   AuthSessionResponse,
+  CalendarEventItem,
   ChatStreamEvent,
   CreateThreadRequest,
   CreateTodoRequest,
+  GmailMessageSummary,
+  GoogleAccountSummary,
   MemoryBriefingResponse,
   ModelTier,
   Mrp,
   PushConfigResponse,
   PushSubscriptionPayload,
+  SystemConfigStatus,
   Thread,
   ThreadDomain,
   TodoItem,
@@ -16,6 +20,7 @@ import type {
   UpdateMrpRequest,
   UpdateThreadRequest,
   UpdateTodoRequest,
+  UpdateUserSettingsRequest,
   UserProfile,
 } from '@ridgy/shared';
 
@@ -161,9 +166,47 @@ export const api = {
     }),
 
   sendTestPush: (token: string) =>
-    apiFetch<{ sent: number; failed: number }>('/api/push/test', token, {
+    apiFetch<{ sent: number; failed: number; errors?: string[] }>('/api/push/test', token, {
       method: 'POST',
     }),
+
+  // Slice 3: Settings & Multi-Account Google Workspace
+  getSettings: (token: string) =>
+    apiFetch<SystemConfigStatus>('/api/settings', token),
+
+  updateSettings: (token: string, body: UpdateUserSettingsRequest) =>
+    apiFetch<SystemConfigStatus>('/api/settings', token, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  createGoogleAuthUrl: (token: string, label?: string) =>
+    apiFetch<{ url: string }>('/api/google/auth-url', token, {
+      method: 'POST',
+      body: JSON.stringify({ label }),
+    }),
+
+  updateGoogleAccount: (
+    token: string,
+    accountId: string,
+    body: { label?: string | null; isPrimary?: boolean }
+  ) =>
+    apiFetch<{ account: GoogleAccountSummary }>(`/api/google/accounts/${accountId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  disconnectGoogleAccount: (token: string, accountId: string) =>
+    apiFetch<void>(`/api/google/accounts/${accountId}`, token, { method: 'DELETE' }),
+
+  listCalendarEvents: (token: string, days = 7) =>
+    apiFetch<{ events: CalendarEventItem[] }>(`/api/google/calendar/events?days=${days}`, token),
+
+  listGmailMessages: (token: string, maxResults = 8) =>
+    apiFetch<{ messages: GmailMessageSummary[] }>(
+      `/api/google/gmail/messages?maxResults=${maxResults}`,
+      token
+    ),
 };
 
 export async function streamChatMessage(

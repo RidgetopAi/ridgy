@@ -1,0 +1,446 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Bell,
+  Brain,
+  Calendar,
+  CheckCircle2,
+  Cpu,
+  ExternalLink,
+  Loader2,
+  Mail,
+  Plus,
+  ShieldCheck,
+  Star,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { api } from '../../api/client';
+import { useUiStore } from '../../state/uiStore';
+
+function StatusBadge({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+        ok
+          ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+          : 'bg-slate-800 text-slate-400 ring-1 ring-slate-700'
+      }`}
+    >
+      {ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+      {label}
+    </span>
+  );
+}
+
+export function SettingsView() {
+  const token = useUiStore((s) => s.token)!;
+  const queryClient = useQueryClient();
+  const [labelDraft, setLabelDraft] = useState('');
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+
+  const params = new URLSearchParams(window.location.search);
+  const connectedEmail = params.get('google_connected');
+  const oauthError = params.get('google_error');
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => api.getSettings(token),
+  });
+
+  const hasGoogleAccounts = (settingsQuery.data?.google.accounts.length ?? 0) > 0;
+
+  const calendarQuery = useQuery({
+    queryKey: ['google-calendar-preview'],
+    queryFn: () => api.listCalendarEvents(token, 7),
+    enabled: hasGoogleAccounts,
+  });
+
+  const gmailQuery = useQuery({
+    queryKey: ['google-gmail-preview'],
+    queryFn: () => api.listGmailMessages(token, 6),
+    enabled: hasGoogleAccounts,
+  });
+
+  const updateSettingsMutation = useMutation({
+    mutationFn: (patch: { gmailSendEnabled?: boolean; defaultTimezone?: string }) =>
+      api.updateSettings(token, patch),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['settings'], next);
+    },
+  });
+
+  const setPrimaryMutation = useMutation({
+    mutationFn: (accountId: string) =>
+      api.updateGoogleAccount(token, accountId, { isPrimary: true }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: (accountId: string) => api.disconnectGoogleAccount(token, accountId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['google-calendar-preview'] });
+      void queryClient.invalidateQueries({ queryKey: ['google-gmail-preview'] });
+    },
+  });
+
+  async function handleConnectGoogle() {
+    setConnectError(null);
+    setConnecting(true);
+    try {
+      const { url } = await api.createGoogleAuthUrl(token, labelDraft.trim() || undefined);
+      window.location.href = url;
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : 'Failed to start Google OAuth');
+      setConnecting(false);
+    }
+  }
+
+  if (settingsQuery.isLoading) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    );
+  }
+
+  const data = settingsQuery.data;
+  if (!data) {
+    return (
+      <div className="p-6 text-sm text-rose-400">Failed to load Ridgy settings and status.</div>
+    );
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl space-y-5">
+        <div>
+          <h2 className="text-base font-semibold text-white">Settings & Connections</h2>
+          <p className="text-xs text-slate-400">
+            Single view of every capability, safety toggle, and connected integration in Ridgy.
+          </p>
+        </div>
+
+        {connectedEmail && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
+            Connected Google account: <strong>{connectedEmail}</strong>
+          </div>
+        )}
+        {(oauthError || connectError) && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
+            {oauthError || connectError}
+          </div>
+        )}
+
+        {/* 1. Safety & Agent Controls */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-sky-400" />
+            <h3 className="text-sm font-semibold text-white">Agent Safety & Preferences</h3>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-3">
+              <div>
+                <p className="text-sm font-medium text-slate-100">Direct Gmail Sending</p>
+                <p className="text-xs text-slate-400">
+                  {data.settings.gmailSendEnabled
+                    ? 'Enabled — Ridgy can send emails when you explicitly confirm.'
+                    : 'Off (Draft-Only Mode) — Ridgy can only create Gmail drafts for your review.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={updateSettingsMutation.isPending}
+                onClick={() =>
+                  updateSettingsMutation.mutate({
+                    gmailSendEnabled: !data.settings.gmailSendEnabled,
+                  })
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                  data.settings.gmailSendEnabled ? 'bg-sky-500' : 'bg-slate-700'
+                }`}
+                aria-label="Toggle direct Gmail sending"
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    data.settings.gmailSendEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
+              <div>
+                <p className="text-xs font-medium text-slate-200">Default Timezone</p>
+                <p className="text-[11px] text-slate-500">Used for Calendar events and reminders</p>
+              </div>
+              <span className="rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs text-slate-200">
+                {data.settings.defaultTimezone}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Google Workspace (Multi-Account Calendar + Gmail) */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-sky-400" />
+              <h3 className="text-sm font-semibold text-white">
+                Google Workspace (Calendar + Gmail)
+              </h3>
+            </div>
+            <StatusBadge
+              ok={data.google.oauthConfigured}
+              label={data.google.oauthConfigured ? 'OAuth Configured' : 'Needs OAuth Keys'}
+            />
+          </div>
+
+          {!data.google.oauthConfigured && (
+            <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              Set <code className="text-amber-100">GOOGLE_CLIENT_ID</code>,{' '}
+              <code className="text-amber-100">GOOGLE_CLIENT_SECRET</code>, and{' '}
+              <code className="text-amber-100">GOOGLE_REDIRECT_URI</code> in <code>.env</code>.
+              <div className="mt-1 text-[11px] text-amber-300/80">
+                Callback URI: <code>{data.google.redirectUri}</code>
+              </div>
+            </div>
+          )}
+
+          {/* Connected Accounts */}
+          {data.google.accounts.length > 0 ? (
+            <ul className="mb-3 space-y-2">
+              {data.google.accounts.map((acc) => (
+                <li
+                  key={acc.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium text-slate-100">
+                        {acc.email}
+                      </span>
+                      {acc.label && (
+                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                          {acc.label}
+                        </span>
+                      )}
+                      {acc.isPrimary && (
+                        <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                          Primary
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Calendar + Gmail ({data.settings.gmailSendEnabled ? 'read/draft/send' : 'read + draft-only'})
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {!acc.isPrimary && (
+                      <button
+                        type="button"
+                        onClick={() => setPrimaryMutation.mutate(acc.id)}
+                        title="Set as primary account for new drafts & events"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                      >
+                        <Star className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => disconnectMutation.mutate(acc.id)}
+                      title="Disconnect Google account"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mb-3 text-xs text-slate-400">
+              No Google accounts connected yet. You can connect multiple accounts (e.g., Work &
+              Personal) and Ridgy will search across all of them automatically.
+            </p>
+          )}
+
+          {/* Add Google Account */}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={labelDraft}
+              onChange={(e) => setLabelDraft(e.target.value)}
+              placeholder="Optional label (e.g. Work, Personal)"
+              className="min-w-[12rem] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={!data.google.oauthConfigured || connecting}
+              onClick={() => void handleConnectGoogle()}
+              className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {connecting ? 'Redirecting…' : 'Connect Google Account'}
+            </button>
+          </div>
+
+          {/* Live Upcoming Agenda + Recent Inbox Preview */}
+          {hasGoogleAccounts && (
+            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-800/80 pt-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                  <Calendar className="h-3.5 w-3.5 text-sky-400" />
+                  Upcoming 7 Days
+                </div>
+                {calendarQuery.isLoading ? (
+                  <p className="text-xs text-slate-500">Loading agenda…</p>
+                ) : (calendarQuery.data?.events.length ?? 0) === 0 ? (
+                  <p className="text-xs text-slate-500">No upcoming events.</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {calendarQuery.data!.events.slice(0, 5).map((ev) => (
+                      <li key={`${ev.accountEmail}-${ev.id}`} className="text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-slate-200">{ev.summary}</span>
+                          {ev.htmlLink && (
+                            <a
+                              href={ev.htmlLink}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="shrink-0 text-slate-500 hover:text-sky-400"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {ev.allDay
+                            ? ev.start
+                            : new Date(ev.start).toLocaleString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: 'numeric',
+                                minute: '2-digit',
+                              })}{' '}
+                          · {ev.accountLabel || ev.accountEmail}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                  <Mail className="h-3.5 w-3.5 text-sky-400" />
+                  Recent Inbox
+                </div>
+                {gmailQuery.isLoading ? (
+                  <p className="text-xs text-slate-500">Loading inbox…</p>
+                ) : (gmailQuery.data?.messages.length ?? 0) === 0 ? (
+                  <p className="text-xs text-slate-500">No recent messages.</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {gmailQuery.data!.messages.slice(0, 5).map((msg) => (
+                      <li key={`${msg.accountEmail}-${msg.id}`} className="text-xs">
+                        <p
+                          className={`truncate ${
+                            msg.unread ? 'font-semibold text-white' : 'font-medium text-slate-300'
+                          }`}
+                        >
+                          {msg.subject}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {msg.from} · {msg.accountLabel || msg.accountEmail}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 3. Runtime & Subsystem Status Inventory */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Cpu className="h-3.5 w-3.5 text-sky-400" />
+                Models
+              </div>
+              <StatusBadge
+                ok={data.models.geminiConfigured}
+                label={data.models.geminiConfigured ? 'Live' : 'Mock'}
+              />
+            </div>
+            <dl className="space-y-1 text-[11px] text-slate-400">
+              <div className="flex justify-between">
+                <dt>Default:</dt>
+                <dd className="font-mono text-slate-200">{data.models.hydrogen}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Escalation:</dt>
+                <dd className="font-mono text-slate-200">{data.models.neon}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Voice STT:</dt>
+                <dd className="font-mono text-slate-200">{data.models.stt}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Brain className="h-3.5 w-3.5 text-sky-400" />
+                Memory
+              </div>
+              <StatusBadge
+                ok={data.memory.subqConfigured}
+                label={data.memory.subqConfigured ? 'AutoSleep On' : 'No SubQ Key'}
+              />
+            </div>
+            <dl className="space-y-1 text-[11px] text-slate-400">
+              <div className="flex justify-between">
+                <dt>Embeddings:</dt>
+                <dd className="font-mono text-slate-200">{data.memory.embeddingModel}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>AutoSleep:</dt>
+                <dd className="text-slate-200">{data.memory.consolidationInactivityMinutes}m idle</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Bell className="h-3.5 w-3.5 text-sky-400" />
+                Web Push
+              </div>
+              <StatusBadge
+                ok={data.push.vapidConfigured}
+                label={data.push.vapidConfigured ? 'Ready' : 'No VAPID'}
+              />
+            </div>
+            <dl className="space-y-1 text-[11px] text-slate-400">
+              <div className="flex justify-between">
+                <dt>Subscribed Devices:</dt>
+                <dd className="font-semibold text-slate-200">{data.push.subscriptionCount}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

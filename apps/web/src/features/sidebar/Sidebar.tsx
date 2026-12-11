@@ -7,6 +7,7 @@ import {
   LogOut,
   MessageSquare,
   Plus,
+  Settings,
   Sparkles,
   Trash2,
   X,
@@ -255,14 +256,28 @@ export function Sidebar({ user }: SidebarProps) {
           <p className="truncate text-xs font-medium text-slate-200">{user.displayName}</p>
           <p className="truncate text-[11px] text-slate-500">{user.email}</p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Sign out"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode(viewMode === 'settings' ? 'chat' : 'settings')}
+            title="Settings & Connections"
+            className={`rounded-lg p-1.5 transition ${
+              viewMode === 'settings'
+                ? 'bg-sky-500/20 text-sky-300'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign out"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

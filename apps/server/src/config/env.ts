@@ -24,6 +24,10 @@ export interface ServerConfig {
   vapidPrivateKey: string;
   vapidSubject: string;
   reminderPollMs: number;
+  googleClientId: string;
+  googleClientSecret: string;
+  googleRedirectUri: string;
+  tokenEncryptionKey: string;
 }
 
 export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -64,5 +68,15 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
       overrides.vapidSubject ?? process.env.VAPID_SUBJECT ?? 'mailto:ridgy@ridgetopai.net',
     reminderPollMs:
       overrides.reminderPollMs ?? Number(process.env.REMINDER_POLL_MS || 30_000),
+    googleClientId: overrides.googleClientId ?? process.env.GOOGLE_CLIENT_ID ?? '',
+    googleClientSecret: overrides.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET ?? '',
+    googleRedirectUri:
+      overrides.googleRedirectUri ??
+      process.env.GOOGLE_REDIRECT_URI ??
+      'http://localhost:3400/api/google/callback',
+    tokenEncryptionKey:
+      overrides.tokenEncryptionKey ??
+      process.env.TOKEN_ENCRYPTION_KEY ??
+      'ridgy-dev-local-encryption-key-change-in-prod',
   };
 }

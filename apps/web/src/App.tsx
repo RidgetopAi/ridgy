@@ -8,6 +8,7 @@ import { Sidebar } from './features/sidebar/Sidebar';
 import { ChatView } from './features/chat/ChatView';
 import { SavedMrpsView } from './features/chat/SavedMrpsView';
 import { TodosView } from './features/todos/TodosView';
+import { SettingsView } from './features/settings/SettingsView';
 import { MemoryDrawer } from './features/memory/MemoryDrawer';
 import { FullscreenReportModal } from './features/reports/InlineReportCard';
 
@@ -15,8 +16,16 @@ export function App() {
   const token = useUiStore((s) => s.token);
   const setToken = useUiStore((s) => s.setToken);
   const viewMode = useUiStore((s) => s.viewMode);
+  const setViewMode = useUiStore((s) => s.setViewMode);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const setMemoryDrawerOpen = useUiStore((s) => s.setMemoryDrawerOpen);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'settings') {
+      setViewMode('settings');
+    }
+  }, [setViewMode]);
 
   const meQuery = useQuery({
     queryKey: ['me', token],
@@ -69,7 +78,9 @@ export function App() {
                   ? 'Saved MRPs'
                   : viewMode === 'todos'
                     ? 'Todos & Reminders'
-                    : 'Ridgy'}
+                    : viewMode === 'settings'
+                      ? 'Settings & Connections'
+                      : 'Ridgy'}
               </h1>
             </div>
 
@@ -87,6 +98,8 @@ export function App() {
             <SavedMrpsView />
           ) : viewMode === 'todos' ? (
             <TodosView />
+          ) : viewMode === 'settings' ? (
+            <SettingsView />
           ) : (
             <ChatView />
           )}

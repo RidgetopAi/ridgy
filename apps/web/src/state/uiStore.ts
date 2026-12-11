@@ -15,7 +15,7 @@ interface UiState {
   token: string | null;
   activeThreadId: string | null;
   sidebarOpen: boolean;
-  viewMode: 'chat' | 'saved' | 'todos';
+  viewMode: 'chat' | 'saved' | 'todos' | 'settings';
   domainFilter: ThreadDomain | 'all';
   modelTier: ModelTier;
   memoryDrawerOpen: boolean;
@@ -24,7 +24,7 @@ interface UiState {
   setToken: (token: string | null) => void;
   setActiveThreadId: (id: string | null) => void;
   setSidebarOpen: (open: boolean) => void;
-  setViewMode: (mode: 'chat' | 'saved' | 'todos') => void;
+  setViewMode: (mode: 'chat' | 'saved' | 'todos' | 'settings') => void;
   setDomainFilter: (domain: ThreadDomain | 'all') => void;
   setModelTier: (tier: ModelTier) => void;
   setMemoryDrawerOpen: (open: boolean) => void;
