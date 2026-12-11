@@ -30,6 +30,7 @@ export function ChatView() {
   const [streaming, setStreaming] = useState<LiveTurnState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const mrpsQuery = useQuery({
     queryKey: ['mrps', activeThreadId],
@@ -51,6 +52,13 @@ export function ChatView() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [mrps.length, streaming?.assistantText, streaming?.reports.length]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [draft]);
 
   async function handleSend() {
     const text = draft.trim();
@@ -200,7 +208,7 @@ export function ChatView() {
       </div>
 
       {/* Composer */}
-      <div className="border-t border-slate-800/80 bg-slate-950/95 px-3 py-3 safe-bottom sm:px-6">
+      <div className="shrink-0 border-t border-slate-800/80 bg-slate-950/95 px-3 py-3 safe-bottom sm:px-6 sm:py-4">
         <div className="mx-auto w-full max-w-3xl">
           {errorMsg && (
             <div className="mb-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
@@ -250,7 +258,8 @@ export function ChatView() {
             />
 
             <textarea
-              rows={1}
+              ref={textareaRef}
+              rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -260,7 +269,7 @@ export function ChatView() {
                   : 'Message Ridgy…'
               }
               disabled={Boolean(streaming)}
-              className="max-h-36 min-h-[2.5rem] flex-1 resize-none rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50"
+              className="max-h-[220px] min-h-[3.25rem] flex-1 resize-none overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50 sm:min-h-[4.25rem]"
             />
 
             <button

@@ -117,24 +117,30 @@ export class GeminiAgentClient implements AgentClient {
         },
       });
 
-      const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+      const functionCalls: Array<{
+        id?: string;
+        name: string;
+        args: Record<string, unknown>;
+      }> = [];
       const modelParts: Part[] = [];
 
       for await (const chunk of stream) {
-        if (chunk.text) {
-          fullText += chunk.text;
-          input.onTextDelta(chunk.text);
-          modelParts.push({ text: chunk.text });
-        }
-        if (chunk.functionCalls && chunk.functionCalls.length > 0) {
-          for (const fc of chunk.functionCalls) {
-            if (fc.name) {
-              functionCalls.push({
-                name: fc.name,
-                args: (fc.args as Record<string, unknown>) ?? {},
-              });
-              modelParts.push({ functionCall: fc });
-            }
+        const rawParts = chunk.candidates?.[0]?.content?.parts ?? [];
+        for (const part of rawParts) {
+          // Preserve raw Part objects verbatim (including thought & thoughtSignature
+          // required by Gemini 4 thinking models for multi-turn tool calling).
+          modelParts.push(part);
+
+          if (part.text && !part.thought) {
+            fullText += part.text;
+            input.onTextDelta(part.text);
+          }
+          if (part.functionCall?.name) {
+            functionCalls.push({
+              id: part.functionCall.id,
+              name: part.functionCall.name,
+              args: (part.functionCall.args as Record<string, unknown>) ?? {},
+            });
           }
         }
       }
@@ -143,7 +149,7 @@ export class GeminiAgentClient implements AgentClient {
         break;
       }
 
-      // Append model tool-call turn
+      // Append exact model tool-call turn (with thoughtSignature intact)
       contents.push({ role: 'model', parts: modelParts });
 
       // Execute tools and feed responses back
@@ -165,6 +171,7 @@ export class GeminiAgentClient implements AgentClient {
         input.onToolCall(fc.name, 'done');
         responseParts.push({
           functionResponse: {
+            ...(fc.id ? { id: fc.id } : {}),
             name: fc.name,
             response: result,
           },

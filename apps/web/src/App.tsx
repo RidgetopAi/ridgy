@@ -47,41 +47,44 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-slate-950 text-slate-100">
-      <Sidebar user={meQuery.data.user} />
+    <>
+      <div className="ridgy-no-print flex h-full w-full overflow-hidden bg-slate-950 text-slate-100">
+        <Sidebar user={meQuery.data.user} />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* Top Mobile/Compact Header */}
-        <header className="flex items-center justify-between border-b border-slate-800/80 bg-slate-950/90 px-3 py-2.5 safe-top md:px-5">
-          <div className="flex items-center gap-2">
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* Top Mobile/Compact Header */}
+          <header className="flex items-center justify-between border-b border-slate-800/80 bg-slate-950/90 px-3 py-2.5 safe-top md:px-5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 md:hidden"
+                aria-label="Open threads"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <h1 className="text-sm font-semibold text-white">
+                {viewMode === 'saved' ? 'Saved MRPs' : 'Ridgy'}
+              </h1>
+            </div>
+
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 md:hidden"
-              aria-label="Open threads"
+              onClick={() => setMemoryDrawerOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-sky-500/40 hover:text-sky-300"
             >
-              <Menu className="h-5 w-5" />
+              <Brain className="h-3.5 w-3.5 text-sky-400" />
+              <span className="hidden sm:inline">Memory Briefing</span>
             </button>
-            <h1 className="text-sm font-semibold text-white">
-              {viewMode === 'saved' ? 'Saved MRPs' : 'Ridgy'}
-            </h1>
-          </div>
+          </header>
 
-          <button
-            type="button"
-            onClick={() => setMemoryDrawerOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-sky-500/40 hover:text-sky-300"
-          >
-            <Brain className="h-3.5 w-3.5 text-sky-400" />
-            <span className="hidden sm:inline">Memory Briefing</span>
-          </button>
-        </header>
+          {viewMode === 'saved' ? <SavedMrpsView /> : <ChatView />}
+        </main>
 
-        {viewMode === 'saved' ? <SavedMrpsView /> : <ChatView />}
-      </main>
+        <MemoryDrawer />
+      </div>
 
-      <MemoryDrawer />
       <FullscreenReportModal />
-    </div>
+    </>
   );
 }

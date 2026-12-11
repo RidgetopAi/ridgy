@@ -108,3 +108,64 @@
   color: #38bdf8;
   text-decoration: underline;
 }
+
+/* Clean white-paper PDF export via native browser print */
+#ridgy-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 0.7in;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .ridgy-no-print {
+    display: none !important;
+  }
+  #ridgy-print-sheet {
+    display: block !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  #ridgy-print-sheet .ridgy-md h1,
+  #ridgy-print-sheet .ridgy-md h2,
+  #ridgy-print-sheet .ridgy-md h3 {
+    color: #0f172a !important;
+    break-after: avoid;
+  }
+  #ridgy-print-sheet .ridgy-md code {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+  #ridgy-print-sheet .ridgy-md pre {
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    white-space: pre-wrap;
+  }
+  #ridgy-print-sheet .ridgy-md pre code {
+    color: #0f172a !important;
+  }
+  #ridgy-print-sheet .ridgy-md th {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+  #ridgy-print-sheet .ridgy-md th,
+  #ridgy-print-sheet .ridgy-md td {
+    border-color: #cbd5e1 !important;
+  }
+  #ridgy-print-sheet .ridgy-md blockquote {
+    border-left-color: #0284c7 !important;
+    color: #334155 !important;
+  }
+  #ridgy-print-sheet .ridgy-md a {
+    color: #0284c7 !important;
+  }
+}

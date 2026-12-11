@@ -1,9 +1,19 @@
 import { useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, ChevronDown, ChevronRight, Copy, FileText, Maximize2, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FileDown,
+  FileText,
+  Maximize2,
+  X,
+} from 'lucide-react';
 import type { InlineReport } from '@ridgy/shared';
 import { useUiStore } from '../../state/uiStore';
+import { exportReportAsPdf } from './exportPdf';
 
 interface InlineReportCardProps {
   report: InlineReport;
@@ -43,6 +53,14 @@ export function InlineReportCard({ report, defaultOpen = true }: InlineReportCar
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => exportReportAsPdf(report)}
+            title="Export PDF"
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+          >
+            <FileDown className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={copyMarkdown}
@@ -97,6 +115,14 @@ export function FullscreenReportModal() {
           <h2 className="truncate text-base font-semibold text-white">{report.title}</h2>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => exportReportAsPdf(report)}
+            className="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            Export PDF
+          </button>
           <button
             type="button"
             onClick={copyMarkdown}
