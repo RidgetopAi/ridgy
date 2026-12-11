@@ -20,6 +20,10 @@ export interface ServerConfig {
   embeddingModel: string;
   subqApiKey: string;
   consolidationInactivityMs: number;
+  vapidPublicKey: string;
+  vapidPrivateKey: string;
+  vapidSubject: string;
+  reminderPollMs: number;
 }
 
 export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -54,5 +58,11 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     consolidationInactivityMs:
       overrides.consolidationInactivityMs ??
       Number(process.env.CONSOLIDATION_INACTIVITY_MS || 15 * 60 * 1000),
+    vapidPublicKey: overrides.vapidPublicKey ?? process.env.VAPID_PUBLIC_KEY ?? '',
+    vapidPrivateKey: overrides.vapidPrivateKey ?? process.env.VAPID_PRIVATE_KEY ?? '',
+    vapidSubject:
+      overrides.vapidSubject ?? process.env.VAPID_SUBJECT ?? 'mailto:admin@ridgy.local',
+    reminderPollMs:
+      overrides.reminderPollMs ?? Number(process.env.REMINDER_POLL_MS || 30_000),
   };
 }

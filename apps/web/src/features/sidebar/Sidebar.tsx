@@ -3,6 +3,7 @@ import {
   Archive,
   Bookmark,
   Brain,
+  CheckSquare,
   LogOut,
   MessageSquare,
   Plus,
@@ -119,18 +120,31 @@ export function Sidebar({ user }: SidebarProps) {
           New Thread
         </button>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setViewMode(viewMode === 'todos' ? 'chat' : 'todos')}
+            className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-medium transition ${
+              viewMode === 'todos'
+                ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            <CheckSquare className="h-3.5 w-3.5" />
+            Todos
+          </button>
+
           <button
             type="button"
             onClick={() => setViewMode(viewMode === 'saved' ? 'chat' : 'saved')}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium transition ${
+            className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-medium transition ${
               viewMode === 'saved'
                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
                 : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
             }`}
           >
             <Bookmark className="h-3.5 w-3.5" />
-            Saved MRPs
+            Saved
           </button>
 
           <button
@@ -139,7 +153,7 @@ export function Sidebar({ user }: SidebarProps) {
               setSidebarOpen(false);
               setMemoryDrawerOpen(true);
             }}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
+            className="flex items-center justify-center gap-1 rounded-xl border border-slate-800 bg-slate-900/70 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800"
           >
             <Brain className="h-3.5 w-3.5 text-sky-400" />
             Memory

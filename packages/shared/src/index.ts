@@ -106,3 +106,69 @@ export interface MemoryBriefingResponse {
     entities: number;
   };
 }
+
+// === Slice 2: Todos, Reminders, Web Push & Web Search ===
+
+export type TodoStatus = 'open' | 'done';
+export type TodoPriority = 'low' | 'normal' | 'high';
+
+export interface TodoItem {
+  id: string;
+  userId: string;
+  title: string;
+  notes: string | null;
+  status: TodoStatus;
+  priority: TodoPriority;
+  domain: ThreadDomain;
+  dueAt: string | null;
+  remindAt: string | null;
+  remindedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTodoRequest {
+  title: string;
+  notes?: string | null;
+  priority?: TodoPriority;
+  domain?: ThreadDomain;
+  dueAt?: string | null;
+  remindAt?: string | null;
+}
+
+export interface UpdateTodoRequest {
+  title?: string;
+  notes?: string | null;
+  status?: TodoStatus;
+  priority?: TodoPriority;
+  domain?: ThreadDomain;
+  dueAt?: string | null;
+  remindAt?: string | null;
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+}
+
+export interface PushConfigResponse {
+  enabled: boolean;
+  publicKey: string | null;
+  subscriptionCount: number;
+}
+
+export interface WebSearchSource {
+  title: string;
+  url: string;
+}
+
+export interface WebSearchResult {
+  query: string;
+  summary: string;
+  sources: WebSearchSource[];
+}

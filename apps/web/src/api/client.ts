@@ -2,14 +2,20 @@ import type {
   AuthSessionResponse,
   ChatStreamEvent,
   CreateThreadRequest,
+  CreateTodoRequest,
   MemoryBriefingResponse,
   ModelTier,
   Mrp,
+  PushConfigResponse,
+  PushSubscriptionPayload,
   Thread,
   ThreadDomain,
+  TodoItem,
+  TodoStatus,
   TranscribeResponse,
   UpdateMrpRequest,
   UpdateThreadRequest,
+  UpdateTodoRequest,
   UserProfile,
 } from '@ridgy/shared';
 
@@ -120,6 +126,44 @@ export const api = {
       body: form,
     });
   },
+
+  // Slice 2: Todos, Reminders & Web Push
+  listTodos: (token: string, opts?: { status?: TodoStatus; domain?: ThreadDomain }) => {
+    const params = new URLSearchParams();
+    if (opts?.status) params.set('status', opts.status);
+    if (opts?.domain) params.set('domain', opts.domain);
+    const qs = params.toString();
+    return apiFetch<{ todos: TodoItem[] }>(`/api/todos${qs ? `?${qs}` : ''}`, token);
+  },
+
+  createTodo: (token: string, body: CreateTodoRequest) =>
+    apiFetch<{ todo: TodoItem }>('/api/todos', token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  updateTodo: (token: string, todoId: string, body: UpdateTodoRequest) =>
+    apiFetch<{ todo: TodoItem }>(`/api/todos/${todoId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  deleteTodo: (token: string, todoId: string) =>
+    apiFetch<void>(`/api/todos/${todoId}`, token, { method: 'DELETE' }),
+
+  getPushConfig: (token: string) =>
+    apiFetch<PushConfigResponse>('/api/push/config', token),
+
+  subscribePush: (token: string, body: PushSubscriptionPayload) =>
+    apiFetch<{ ok: boolean }>('/api/push/subscribe', token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  sendTestPush: (token: string) =>
+    apiFetch<{ sent: number; failed: number }>('/api/push/test', token, {
+      method: 'POST',
+    }),
 };
 
 export async function streamChatMessage(

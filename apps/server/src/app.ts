@@ -19,6 +19,9 @@ import { ChatService } from './modules/chat/chat.service.js';
 import { registerChatRoutes } from './modules/chat/chat.routes.js';
 import { VoiceService } from './modules/voice/voice.service.js';
 import { registerVoiceRoutes } from './modules/voice/voice.routes.js';
+import { PushService } from './modules/todos/push.service.js';
+import { TodosService } from './modules/todos/todos.service.js';
+import { registerTodosRoutes } from './modules/todos/todos.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -30,6 +33,7 @@ export interface BuildAppOptions {
   embedder?: EmbedFn;
   autoMigrate?: boolean;
   autoScheduleConsolidation?: boolean;
+  autoScheduleReminders?: boolean;
   logger?: boolean;
 }
 
@@ -39,6 +43,8 @@ export interface RidgyAppContext {
   pool: Pool;
   authService: AuthService;
   memoryService: MemoryService;
+  todosService: TodosService;
+  pushService: PushService;
   chatService: ChatService;
   voiceService: VoiceService;
   close: () => Promise<void>;
@@ -78,7 +84,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     embedder: options.embedder,
     autoScheduleConsolidation: options.autoScheduleConsolidation ?? true,
   });
-  const agentClient = options.agentClient ?? new GeminiAgentClient(config, memoryService);
+  const pushService = new PushService(
+    pool,
+    config.vapidPublicKey,
+    config.vapidPrivateKey,
+    config.vapidSubject
+  );
+  const todosService = new TodosService(pool, pushService);
+  if (options.autoScheduleReminders !== false) {
+    todosService.startReminderScheduler(config.reminderPollMs);
+  }
+
+  const agentClient =
+    options.agentClient ?? new GeminiAgentClient(config, memoryService, todosService);
   const chatService = new ChatService(
     pool,
     memoryService,
@@ -103,6 +121,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
 
   registerAuthRoutes(app, authService);
   registerMemoryRoutes(app, authService, memoryService);
+  registerTodosRoutes(app, authService, todosService, pushService);
   registerChatRoutes(app, authService, chatService);
   registerVoiceRoutes(app, authService, voiceService);
 
@@ -123,6 +142,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   }
 
   const close = async () => {
+    todosService.stopReminderScheduler();
     await app.close();
     await memoryService.close();
     if (ownsPool) {
@@ -136,6 +156,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     pool,
     authService,
     memoryService,
+    todosService,
+    pushService,
     chatService,
     voiceService,
     close,

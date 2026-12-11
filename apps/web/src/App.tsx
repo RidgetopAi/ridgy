@@ -7,6 +7,7 @@ import { AuthScreen } from './features/auth/AuthScreen';
 import { Sidebar } from './features/sidebar/Sidebar';
 import { ChatView } from './features/chat/ChatView';
 import { SavedMrpsView } from './features/chat/SavedMrpsView';
+import { TodosView } from './features/todos/TodosView';
 import { MemoryDrawer } from './features/memory/MemoryDrawer';
 import { FullscreenReportModal } from './features/reports/InlineReportCard';
 
@@ -64,7 +65,11 @@ export function App() {
                 <Menu className="h-5 w-5" />
               </button>
               <h1 className="text-sm font-semibold text-white">
-                {viewMode === 'saved' ? 'Saved MRPs' : 'Ridgy'}
+                {viewMode === 'saved'
+                  ? 'Saved MRPs'
+                  : viewMode === 'todos'
+                    ? 'Todos & Reminders'
+                    : 'Ridgy'}
               </h1>
             </div>
 
@@ -78,7 +83,13 @@ export function App() {
             </button>
           </header>
 
-          {viewMode === 'saved' ? <SavedMrpsView /> : <ChatView />}
+          {viewMode === 'saved' ? (
+            <SavedMrpsView />
+          ) : viewMode === 'todos' ? (
+            <TodosView />
+          ) : (
+            <ChatView />
+          )}
         </main>
 
         <MemoryDrawer />

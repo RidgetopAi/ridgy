@@ -114,6 +114,7 @@ export function ChatView() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['mrps', threadId] }),
         queryClient.invalidateQueries({ queryKey: ['threads'] }),
+        queryClient.invalidateQueries({ queryKey: ['todos'] }),
       ]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to send message');

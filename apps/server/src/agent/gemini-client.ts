@@ -1,7 +1,8 @@
 import { GoogleGenAI, type Content, type Part } from '@google/genai';
-import type { InlineReport, ModelTier, Mrp } from '@ridgy/shared';
+import type { InlineReport, ModelTier, Mrp, WebSearchResult, WebSearchSource } from '@ridgy/shared';
 import type { ServerConfig } from '../config/env.js';
 import type { MemoryService } from '../modules/memory/memory.service.js';
+import type { TodosService } from '../modules/todos/todos.service.js';
 import { buildAgentToolDeclarations, executeAgentTool } from './tools.js';
 
 export interface RunAgentTurnInput {
@@ -44,6 +45,9 @@ export function buildSystemInstruction(
   const sections: string[] = [
     'You are Ridgy, a sharp, warm, trustworthy personal AI assistant.',
     'Be concise, direct, and grounded in what you actually know.',
+    `Current date/time (ISO UTC): ${new Date().toISOString()}. Use this when interpreting relative dates like "tomorrow" or "next Tuesday".`,
+    'Use `web_search` whenever the user asks for live web information, local business listings, current prices, news, or anything that should be verified rather than guessed — and cite source links when presenting results.',
+    'Use `create_todo`, `list_todos`, and `complete_todo` when the user wants to track tasks, follow-ups, or scheduled push reminders.',
     'When a response calls for a structured document, plan, checklist, or comparison, call `create_report` to attach an inline Markdown Report View and keep your main chat reply brief.',
     'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
     modelTier === 'neon'
@@ -79,7 +83,8 @@ export class GeminiAgentClient implements AgentClient {
 
   constructor(
     private readonly config: ServerConfig,
-    private readonly memoryService: MemoryService
+    private readonly memoryService: MemoryService,
+    private readonly todosService: TodosService
   ) {
     this.ai = config.geminiApiKey ? new GoogleGenAI({ apiKey: config.geminiApiKey }) : null;
   }
@@ -156,18 +161,27 @@ export class GeminiAgentClient implements AgentClient {
       const responseParts: Part[] = [];
       for (const fc of functionCalls) {
         input.onToolCall(fc.name, 'running');
-        const result = await executeAgentTool(fc.name, fc.args, this.memoryService, {
-          userId: input.userId,
-          memoryConversationId: input.memoryConversationId,
-          modelTier: input.modelTier,
-          onReportCreated: (report) => {
-            reports.push(report);
-            input.onReportCreated(report);
-          },
-          escalateToNeon: async (prompt, contextNotes) => {
-            return this.callNeonSubtask(prompt, contextNotes);
-          },
-        });
+        const result = await executeAgentTool(
+          fc.name,
+          fc.args,
+          this.memoryService,
+          this.todosService,
+          {
+            userId: input.userId,
+            memoryConversationId: input.memoryConversationId,
+            modelTier: input.modelTier,
+            onReportCreated: (report) => {
+              reports.push(report);
+              input.onReportCreated(report);
+            },
+            escalateToNeon: async (prompt, contextNotes) => {
+              return this.callNeonSubtask(prompt, contextNotes);
+            },
+            webSearch: async (query) => {
+              return this.runWebSearch(query);
+            },
+          }
+        );
         input.onToolCall(fc.name, 'done');
         responseParts.push({
           functionResponse: {
@@ -186,6 +200,47 @@ export class GeminiAgentClient implements AgentClient {
       reports,
       model,
       modelTier: input.modelTier,
+    };
+  }
+
+  private async runWebSearch(query: string): Promise<WebSearchResult> {
+    if (!this.ai) {
+      return {
+        query,
+        summary: `[Web Search mock] Results for "${query}". Set GEMINI_API_KEY in .env for live Google Search grounding.`,
+        sources: [{ title: 'Google Search Grounding (Mock)', url: 'https://example.com' }],
+      };
+    }
+
+    const res = await this.ai.models.generateContent({
+      model: this.config.geminiModelHydrogen,
+      contents: query,
+      config: {
+        tools: [{ googleSearch: {} }],
+        systemInstruction:
+          'Return a concise, factual, up-to-date summary grounded strictly in the live Google Search results. Include concrete business names, locations, dates, and URLs when relevant.',
+      },
+    });
+
+    const groundingChunks =
+      res.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+    const seen = new Set<string>();
+    const sources: WebSearchSource[] = [];
+
+    for (const chunk of groundingChunks) {
+      const uri = chunk.web?.uri;
+      if (!uri || seen.has(uri)) continue;
+      seen.add(uri);
+      sources.push({
+        title: chunk.web?.title || uri,
+        url: uri,
+      });
+    }
+
+    return {
+      query,
+      summary: res.text?.trim() || 'No live search summary returned.',
+      sources,
     };
   }
 
@@ -284,6 +339,7 @@ export class GeminiAgentClient implements AgentClient {
           ].join('\n'),
         },
         this.memoryService,
+        this.todosService,
         {
           userId: input.userId,
           memoryConversationId: input.memoryConversationId,
@@ -293,6 +349,7 @@ export class GeminiAgentClient implements AgentClient {
             input.onReportCreated(r);
           },
           escalateToNeon: async (p) => `Neon analysis: ${p}`,
+          webSearch: async (q) => this.runWebSearch(q),
         }
       );
       void reportResult;

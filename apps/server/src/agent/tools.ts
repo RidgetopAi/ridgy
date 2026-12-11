@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { Type, type FunctionDeclaration } from '@google/genai';
-import type { InlineReport, ModelTier } from '@ridgy/shared';
+import type { InlineReport, ModelTier, ThreadDomain, TodoPriority, WebSearchResult } from '@ridgy/shared';
 import type { MemoryService } from '../modules/memory/memory.service.js';
+import type { TodosService } from '../modules/todos/todos.service.js';
 
 export interface ToolExecutionContext {
   userId: string;
@@ -9,10 +10,26 @@ export interface ToolExecutionContext {
   modelTier: ModelTier;
   onReportCreated: (report: InlineReport) => void;
   escalateToNeon: (prompt: string, contextNotes?: string) => Promise<string>;
+  webSearch: (query: string) => Promise<WebSearchResult>;
 }
 
 export function buildAgentToolDeclarations(modelTier: ModelTier): FunctionDeclaration[] {
   const tools: FunctionDeclaration[] = [
+    {
+      name: 'web_search',
+      description:
+        'Search the live web using Google Search grounding to retrieve up-to-date, verified facts, local business listings, news, prices, or documentation with source URLs. Always use this instead of guessing or fabricating live data.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          query: {
+            type: Type.STRING,
+            description: 'Specific search query to look up on the live web.',
+          },
+        },
+        required: ['query'],
+      },
+    },
     {
       name: 'recall_memory',
       description:
@@ -65,9 +82,76 @@ export function buildAgentToolDeclarations(modelTier: ModelTier): FunctionDeclar
       },
     },
     {
+      name: 'create_todo',
+      description:
+        'Create a todo item or scheduled reminder for the user. Use whenever the user asks to add a task, follow-up, or reminder ("remind me to…", "add to my todo list…").',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          title: {
+            type: Type.STRING,
+            description: 'Concise action title for the todo or reminder.',
+          },
+          notes: {
+            type: Type.STRING,
+            description: 'Optional extra details or context.',
+          },
+          priority: {
+            type: Type.STRING,
+            description: 'One of: low, normal, high (default normal).',
+          },
+          domain: {
+            type: Type.STRING,
+            description: 'One of: general, dev, work, personal, entertainment.',
+          },
+          due_at: {
+            type: Type.STRING,
+            description: 'Optional ISO-8601 due date/time (e.g. 2026-12-12T17:00:00Z).',
+          },
+          remind_at: {
+            type: Type.STRING,
+            description: 'Optional ISO-8601 timestamp to send a push notification reminder.',
+          },
+        },
+        required: ['title'],
+      },
+    },
+    {
+      name: 'list_todos',
+      description:
+        'List the user’s open or completed todos and upcoming reminders.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          status: {
+            type: Type.STRING,
+            description: 'Filter by status: open or done (default open).',
+          },
+          domain: {
+            type: Type.STRING,
+            description: 'Optional domain filter: general, dev, work, personal, entertainment.',
+          },
+        },
+      },
+    },
+    {
+      name: 'complete_todo',
+      description: 'Mark a todo or reminder as completed by its ID.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          todo_id: {
+            type: Type.STRING,
+            description: 'UUID of the todo item to mark done.',
+          },
+        },
+        required: ['todo_id'],
+      },
+    },
+    {
       name: 'create_report',
       description:
-        'Create a structured inline Markdown Report View attached to this response. Use for substantial summaries, plans, comparisons, checklists, briefings, or reference documents that the user will want to read cleanly or copy.',
+        'Create a structured inline Markdown Report View attached to this response. Use for substantial summaries, plans, comparisons, checklists, briefings, or reference documents that the user will want to read cleanly, copy, or export to PDF.',
       parameters: {
         type: Type.OBJECT,
         properties: {
@@ -115,9 +199,29 @@ export async function executeAgentTool(
   name: string,
   args: Record<string, unknown>,
   memoryService: MemoryService,
+  todosService: TodosService,
   ctx: ToolExecutionContext
 ): Promise<Record<string, unknown>> {
   switch (name) {
+    case 'web_search': {
+      const query = String(args.query ?? '').trim();
+      if (!query) return { ok: false, error: 'query is required' };
+      try {
+        const res = await ctx.webSearch(query);
+        return {
+          ok: true,
+          query: res.query,
+          summary: res.summary,
+          sources: res.sources,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Web search failed',
+        };
+      }
+    }
+
     case 'recall_memory': {
       const query = String(args.query ?? '').trim();
       if (!query) return { ok: false, error: 'query is required' };
@@ -162,6 +266,55 @@ export async function executeAgentTool(
         return {
           ok: false,
           error: err instanceof Error ? err.message : 'Memory save unavailable',
+        };
+      }
+    }
+
+    case 'create_todo': {
+      const title = String(args.title ?? '').trim();
+      if (!title) return { ok: false, error: 'title is required' };
+      try {
+        const todo = await todosService.createTodo(ctx.userId, {
+          title,
+          notes: typeof args.notes === 'string' ? args.notes : null,
+          priority: (typeof args.priority === 'string' ? args.priority : 'normal') as TodoPriority,
+          domain: (typeof args.domain === 'string' ? args.domain : 'general') as ThreadDomain,
+          dueAt: typeof args.due_at === 'string' ? args.due_at : null,
+          remindAt: typeof args.remind_at === 'string' ? args.remind_at : null,
+        });
+        return { ok: true, todo };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to create todo',
+        };
+      }
+    }
+
+    case 'list_todos': {
+      try {
+        const status = args.status === 'done' ? 'done' : 'open';
+        const domain = typeof args.domain === 'string' ? (args.domain as ThreadDomain) : undefined;
+        const todos = await todosService.listTodos(ctx.userId, { status, domain, limit: 30 });
+        return { ok: true, count: todos.length, todos };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to list todos',
+        };
+      }
+    }
+
+    case 'complete_todo': {
+      const todoId = String(args.todo_id ?? '').trim();
+      if (!todoId) return { ok: false, error: 'todo_id is required' };
+      try {
+        const todo = await todosService.updateTodo(ctx.userId, todoId, { status: 'done' });
+        return { ok: true, todo };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to complete todo',
         };
       }
     }
