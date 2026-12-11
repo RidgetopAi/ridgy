@@ -1,0 +1,312 @@
+import { GoogleGenAI, type Content, type Part } from '@google/genai';
+import type { InlineReport, ModelTier, Mrp } from '@ridgy/shared';
+import type { ServerConfig } from '../config/env.js';
+import type { MemoryService } from '../modules/memory/memory.service.js';
+import { buildAgentToolDeclarations, executeAgentTool } from './tools.js';
+
+export interface RunAgentTurnInput {
+  userId: string;
+  memoryConversationId: string;
+  modelTier: ModelTier;
+  passiveBriefing: string;
+  threadSummary: string | null;
+  verbatimHistory: Mrp[];
+  userText: string;
+  onTextDelta: (delta: string) => void;
+  onToolCall: (name: string, status: 'running' | 'done', detail?: string) => void;
+  onReportCreated: (report: InlineReport) => void;
+}
+
+export interface RunAgentTurnResult {
+  assistantText: string;
+  reports: InlineReport[];
+  model: string;
+  modelTier: ModelTier;
+}
+
+export interface AgentClient {
+  resolveModelId(tier: ModelTier): string;
+  runTurn(input: RunAgentTurnInput): Promise<RunAgentTurnResult>;
+  summarizeBatch(prompt: string): Promise<string | null>;
+  transcribeAudio(audioBase64: string, mimeType: string): Promise<{ text: string; model: string }>;
+}
+
+/**
+ * Builds the cache-stable system instruction prefix.
+ * Keeping system instructions + passive briefing + rolling thread summary at the
+ * front ensures Gemini prompt caching stays hot across turns within a compaction epoch.
+ */
+export function buildSystemInstruction(
+  passiveBriefing: string,
+  threadSummary: string | null,
+  modelTier: ModelTier
+): string {
+  const sections: string[] = [
+    'You are Ridgy, a sharp, warm, trustworthy personal AI assistant.',
+    'Be concise, direct, and grounded in what you actually know.',
+    'When a response calls for a structured document, plan, checklist, or comparison, call `create_report` to attach an inline Markdown Report View and keep your main chat reply brief.',
+    'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
+    modelTier === 'neon'
+      ? 'You are running on Gemini Neon (deep reasoning tier) by user request. Give thorough, well-reasoned answers.'
+      : 'You are running on Gemini Hydrogen (fast conversational tier). For exceptionally complex analysis or multi-step reasoning, you may call `escalate_to_neon`.',
+  ];
+
+  if (passiveBriefing.trim()) {
+    sections.push(`\n=== PASSIVE MEMORY BRIEFING ===\n${passiveBriefing.trim()}`);
+  }
+
+  if (threadSummary && threadSummary.trim()) {
+    sections.push(`\n=== THREAD SUMMARY (EARLIER TURNS) ===\n${threadSummary.trim()}`);
+  }
+
+  return sections.join('\n');
+}
+
+export function buildConversationContents(verbatimHistory: Mrp[], userText: string): Content[] {
+  const contents: Content[] = [];
+  for (const mrp of verbatimHistory) {
+    contents.push({ role: 'user', parts: [{ text: mrp.userText }] });
+    if (mrp.assistantText.trim()) {
+      contents.push({ role: 'model', parts: [{ text: mrp.assistantText }] });
+    }
+  }
+  contents.push({ role: 'user', parts: [{ text: userText }] });
+  return contents;
+}
+
+export class GeminiAgentClient implements AgentClient {
+  private readonly ai: GoogleGenAI | null;
+
+  constructor(
+    private readonly config: ServerConfig,
+    private readonly memoryService: MemoryService
+  ) {
+    this.ai = config.geminiApiKey ? new GoogleGenAI({ apiKey: config.geminiApiKey }) : null;
+  }
+
+  resolveModelId(tier: ModelTier): string {
+    return tier === 'neon' ? this.config.geminiModelNeon : this.config.geminiModelHydrogen;
+  }
+
+  async runTurn(input: RunAgentTurnInput): Promise<RunAgentTurnResult> {
+    const model = this.resolveModelId(input.modelTier);
+    const reports: InlineReport[] = [];
+
+    if (!this.ai) {
+      return this.runMockTurn(input, model, reports);
+    }
+
+    const systemInstruction = buildSystemInstruction(
+      input.passiveBriefing,
+      input.threadSummary,
+      input.modelTier
+    );
+    const contents = buildConversationContents(input.verbatimHistory, input.userText);
+    const toolDeclarations = buildAgentToolDeclarations(input.modelTier);
+
+    let fullText = '';
+    const maxRounds = 5;
+
+    for (let round = 0; round < maxRounds; round++) {
+      const stream = await this.ai.models.generateContentStream({
+        model,
+        contents,
+        config: {
+          systemInstruction,
+          tools: [{ functionDeclarations: toolDeclarations }],
+        },
+      });
+
+      const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+      const modelParts: Part[] = [];
+
+      for await (const chunk of stream) {
+        if (chunk.text) {
+          fullText += chunk.text;
+          input.onTextDelta(chunk.text);
+          modelParts.push({ text: chunk.text });
+        }
+        if (chunk.functionCalls && chunk.functionCalls.length > 0) {
+          for (const fc of chunk.functionCalls) {
+            if (fc.name) {
+              functionCalls.push({
+                name: fc.name,
+                args: (fc.args as Record<string, unknown>) ?? {},
+              });
+              modelParts.push({ functionCall: fc });
+            }
+          }
+        }
+      }
+
+      if (functionCalls.length === 0) {
+        break;
+      }
+
+      // Append model tool-call turn
+      contents.push({ role: 'model', parts: modelParts });
+
+      // Execute tools and feed responses back
+      const responseParts: Part[] = [];
+      for (const fc of functionCalls) {
+        input.onToolCall(fc.name, 'running');
+        const result = await executeAgentTool(fc.name, fc.args, this.memoryService, {
+          userId: input.userId,
+          memoryConversationId: input.memoryConversationId,
+          modelTier: input.modelTier,
+          onReportCreated: (report) => {
+            reports.push(report);
+            input.onReportCreated(report);
+          },
+          escalateToNeon: async (prompt, contextNotes) => {
+            return this.callNeonSubtask(prompt, contextNotes);
+          },
+        });
+        input.onToolCall(fc.name, 'done');
+        responseParts.push({
+          functionResponse: {
+            name: fc.name,
+            response: result,
+          },
+        });
+      }
+
+      contents.push({ role: 'user', parts: responseParts });
+    }
+
+    return {
+      assistantText: fullText.trim() || (reports.length > 0 ? 'I attached the report below.' : ''),
+      reports,
+      model,
+      modelTier: input.modelTier,
+    };
+  }
+
+  private async callNeonSubtask(prompt: string, contextNotes?: string): Promise<string> {
+    if (!this.ai) {
+      return `[Neon Mock Analysis] Deep analysis for: ${prompt}`;
+    }
+    const res = await this.ai.models.generateContent({
+      model: this.config.geminiModelNeon,
+      contents: contextNotes ? `Context:\n${contextNotes}\n\nTask:\n${prompt}` : prompt,
+      config: {
+        systemInstruction:
+          'You are Gemini Neon assisting Ridgy with a complex reasoning subtask. Provide a crisp, high-signal analysis.',
+      },
+    });
+    return res.text?.trim() || 'No analysis returned.';
+  }
+
+  async summarizeBatch(prompt: string): Promise<string | null> {
+    if (!this.ai) return null;
+    try {
+      const res = await this.ai.models.generateContent({
+        model: this.config.geminiModelHydrogen,
+        contents: prompt,
+      });
+      return res.text?.trim() || null;
+    } catch (err) {
+      console.warn('[agent] Batch compaction LLM call failed, using deterministic fallback:', err);
+      return null;
+    }
+  }
+
+  async transcribeAudio(
+    audioBase64: string,
+    mimeType: string
+  ): Promise<{ text: string; model: string }> {
+    const model = this.config.geminiModelStt;
+    if (!this.ai) {
+      return {
+        text: '[Voice transcription ready — set GEMINI_API_KEY in .env to enable live Gemini audio STT]',
+        model: `${model} (mock)`,
+      };
+    }
+
+    const res = await this.ai.models.generateContent({
+      model,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Transcribe the spoken audio accurately. Return ONLY the clean transcript text with punctuation and no commentary or timestamps.',
+            },
+            {
+              inlineData: {
+                mimeType,
+                data: audioBase64,
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    return {
+      text: res.text?.trim() ?? '',
+      model,
+    };
+  }
+
+  /**
+   * Deterministic local dev / test responder when GEMINI_API_KEY is not configured.
+   * Supports inline report generation when the prompt contains "report" so the full
+   * MRP + Report View + SSE pipeline can be exercised end-to-end without an API key.
+   */
+  private async runMockTurn(
+    input: RunAgentTurnInput,
+    model: string,
+    reports: InlineReport[]
+  ): Promise<RunAgentTurnResult> {
+    if (/\breport\b/i.test(input.userText)) {
+      input.onToolCall('create_report', 'running');
+      const reportResult = await executeAgentTool(
+        'create_report',
+        {
+          title: 'Ridgy Inline Report',
+          markdown: [
+            `# Summary for: ${input.userText.slice(0, 80)}`,
+            '',
+            `- **Model Tier:** \`${input.modelTier}\` (\`${model}\`)`,
+            `- **History Window:** ${input.verbatimHistory.length} prior turns`,
+            '',
+            '## Next Actions',
+            '1. Set `GEMINI_API_KEY` in `.env` for live Gemini 4 responses.',
+            '2. Pin or save this MRP to keep the report handy.',
+          ].join('\n'),
+        },
+        this.memoryService,
+        {
+          userId: input.userId,
+          memoryConversationId: input.memoryConversationId,
+          modelTier: input.modelTier,
+          onReportCreated: (r) => {
+            reports.push(r);
+            input.onReportCreated(r);
+          },
+          escalateToNeon: async (p) => `Neon analysis: ${p}`,
+        }
+      );
+      void reportResult;
+      input.onToolCall('create_report', 'done');
+    }
+
+    const reply =
+      input.modelTier === 'neon'
+        ? `[Neon (${model}) — mock mode] Received: "${input.userText}". Set GEMINI_API_KEY in .env for live Gemini 4 Neon responses.`
+        : `[Hydrogen (${model}) — mock mode] Received: "${input.userText}". Set GEMINI_API_KEY in .env for live Gemini 4 Hydrogen responses.`;
+
+    // Stream in two chunks to exercise SSE delta handling
+    const mid = Math.floor(reply.length / 2);
+    input.onTextDelta(reply.slice(0, mid));
+    input.onTextDelta(reply.slice(mid));
+
+    return {
+      assistantText: reply,
+      reports,
+      model,
+      modelTier: input.modelTier,
+    };
+  }
+}

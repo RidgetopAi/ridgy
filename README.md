@@ -1,16 +1,35 @@
 # Ridgy
 
-Personal AI assistant built as a **modular monolith** (Fastify + Postgres/pgvector + `@ridgy/memory` + mobile-first React/Vite PWA).
+Ridgy personal assistant — modular monolith (Fastify + Postgres/pgvector + `@ridgy/memory` + mobile-first React/Vite/Tailwind PWA).
 
-## Workspace Layout
+## Workspaces
 
-- `packages/memory` (`@ridgy/memory`) — Isolated memory engine (AutoSleep Savant consolidation, Passive Briefing, `recall_memory` entity graph, Postgres + `pgvector`).
-- `packages/shared` (`@ridgy/shared`) — Shared TypeScript domain contracts (`Thread`, `MRP`, `Report`, stream events).
-- `apps/server` (`@ridgy/server`) — Fastify modular monolith backend. Each domain under `src/modules/` owns its migrations, service, routes, and agent tools.
-- `apps/web` (`@ridgy/web`) — Mobile-first PWA (Linux + iPhone) with TanStack Query + minimal Zustand UI state.
+- `packages/memory` (`@ridgy/memory`): Episodic extraction, wall-clock salience/decay, entity graph, Passive Briefing, AutoSleep consolidation, and native memory tools.
+- `packages/shared` (`@ridgy/shared`): Shared TypeScript contracts (`Thread`, `Mrp`, `InlineReport`, `ChatStreamEvent`, auth/voice DTOs).
+- `apps/server` (`@ridgy/server`): Fastify modular monolith (`auth`, `chat`, `memory`, `voice`) with SSE streaming, inline Markdown Report Views, Hydrogen → Neon escalation, and cache-friendly batched thread compaction.
+- `apps/web` (`@ridgy/web`): Mobile-first React + Vite + Tailwind PWA (Linux & iPhone) with multi-thread switcher, saveable MRP feed, inline Report View cards/fullscreen reader, Gemini Audio voice recorder, and Neon escalation toggle.
 
-## Slice 1 Scope
+## Quickstart
 
-1. Core Spine: Multi-thread chat, first-class **MRP (Message-Response Pair)** blocks with save/pin, inline Markdown **Report View**, `@ridgy/memory` integration, auth foundation, mobile-first PWA shell.
-2. Voice / STT via browser `MediaRecorder` → Fastify → Gemini audio.
-3. Long-thread rolling compaction (decoupled from `@ridgy/memory` AutoSleep).
+```bash
+cp .env.example .env
+# Set GEMINI_API_KEY (and optionally DATABASE_URL / SUBQ_API_KEY) in .env
+
+npm install
+npm run build
+npm run migrate
+
+# Terminal 1: Fastify API server (http://localhost:3400)
+npm run dev:server
+
+# Terminal 2: Vite PWA dev server (http://localhost:5173)
+npm run dev:web
+```
+
+## Verification
+
+```bash
+npm run typecheck
+npm run build
+npm test          # runs @ridgy/memory (9 tests) + @ridgy/server (3 tests)
+```

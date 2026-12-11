@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Clean Markdown typography for MRP assistant responses & Inline Report Views */
+.ridgy-md {
+  line-height: 1.65;
+  word-break: break-word;
+}
+.ridgy-md h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0.75rem 0 0.5rem;
+  color: #f8fafc;
+}
+.ridgy-md h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0.75rem 0 0.4rem;
+  color: #f1f5f9;
+}
+.ridgy-md h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0.6rem 0 0.3rem;
+  color: #e2e8f0;
+}
+.ridgy-md p {
+  margin: 0.45rem 0;
+}
+.ridgy-md p:first-child {
+  margin-top: 0;
+}
+.ridgy-md p:last-child {
+  margin-bottom: 0;
+}
+.ridgy-md ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.45rem 0;
+}
+.ridgy-md ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.45rem 0;
+}
+.ridgy-md li {
+  margin: 0.2rem 0;
+}
+.ridgy-md code {
+  background: rgba(148, 163, 184, 0.16);
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.875em;
+  color: #7dd3fc;
+}
+.ridgy-md pre {
+  background: #020617;
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  border-radius: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  margin: 0.6rem 0;
+}
+.ridgy-md pre code {
+  background: transparent;
+  padding: 0;
+  color: #e2e8f0;
+}
+.ridgy-md table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0;
+  font-size: 0.875rem;
+}
+.ridgy-md th,
+.ridgy-md td {
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+.ridgy-md th {
+  background: rgba(30, 41, 59, 0.7);
+  font-weight: 600;
+}
+.ridgy-md blockquote {
+  border-left: 3px solid #38bdf8;
+  padding-left: 0.75rem;
+  color: #cbd5e1;
+  margin: 0.5rem 0;
+}
+.ridgy-md a {
+  color: #38bdf8;
+  text-decoration: underline;
+}

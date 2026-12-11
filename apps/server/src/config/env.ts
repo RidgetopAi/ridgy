@@ -1,0 +1,58 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadDotEnv } from '@ridgy/memory';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+
+export interface ServerConfig {
+  databaseUrl: string;
+  port: number;
+  host: string;
+  corsOrigin: string;
+  geminiApiKey: string;
+  geminiModelHydrogen: string;
+  geminiModelNeon: string;
+  geminiModelStt: string;
+  compactionWindowSize: number;
+  tokenTtlDays: number;
+  embeddingUrl: string;
+  embeddingModel: string;
+  subqApiKey: string;
+  consolidationInactivityMs: number;
+}
+
+export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
+  loadDotEnv(path.join(REPO_ROOT, '.env'));
+  loadDotEnv(path.resolve(process.cwd(), '.env'));
+
+  return {
+    databaseUrl:
+      overrides.databaseUrl ??
+      process.env.DATABASE_URL ??
+      'postgresql://postgres@localhost:5432/ridgy',
+    port: overrides.port ?? Number(process.env.PORT || 3400),
+    host: overrides.host ?? process.env.HOST ?? '0.0.0.0',
+    corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+    geminiApiKey: overrides.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '',
+    geminiModelHydrogen:
+      overrides.geminiModelHydrogen ?? process.env.GEMINI_MODEL_HYDROGEN ?? 'gemini-4-hydrogen',
+    geminiModelNeon:
+      overrides.geminiModelNeon ?? process.env.GEMINI_MODEL_NEON ?? 'gemini-4-neon',
+    geminiModelStt:
+      overrides.geminiModelStt ?? process.env.GEMINI_MODEL_STT ?? 'gemini-4-hydrogen',
+    compactionWindowSize:
+      overrides.compactionWindowSize ?? Number(process.env.COMPACTION_WINDOW_SIZE || 12),
+    tokenTtlDays: overrides.tokenTtlDays ?? Number(process.env.TOKEN_TTL_DAYS || 30),
+    embeddingUrl:
+      overrides.embeddingUrl ??
+      process.env.EMBEDDING_URL ??
+      'http://127.0.0.1:11434/api/embed',
+    embeddingModel:
+      overrides.embeddingModel ?? process.env.EMBEDDING_MODEL ?? 'embeddinggemma',
+    subqApiKey: overrides.subqApiKey ?? process.env.SUBQ_API_KEY ?? '',
+    consolidationInactivityMs:
+      overrides.consolidationInactivityMs ??
+      Number(process.env.CONSOLIDATION_INACTIVITY_MS || 15 * 60 * 1000),
+  };
+}

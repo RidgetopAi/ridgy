@@ -11,6 +11,11 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test:memory": "npm --workspace=@ridgy/memory test"
+    "migrate": "npm --workspace=@ridgy/server run migrate",
+    "dev:server": "npm --workspace=@ridgy/server run dev",
+    "dev:web": "npm --workspace=@ridgy/web run dev",
+    "test": "npm run test:memory && npm run test:server",
+    "test:memory": "npm --workspace=@ridgy/memory test",
+    "test:server": "npm --workspace=@ridgy/server test"
   }
 }

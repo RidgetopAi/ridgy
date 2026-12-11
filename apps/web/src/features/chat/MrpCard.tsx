@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { Bookmark, BookmarkCheck, Cpu, Sparkles, StickyNote } from 'lucide-react';
+import type { Mrp } from '@ridgy/shared';
+import { InlineReportCard } from '../reports/InlineReportCard';
+
+interface MrpCardProps {
+  mrp: Mrp;
+  onToggleSave?: (mrp: Mrp) => void;
+  onSaveNote?: (mrp: Mrp, note: string | null) => void;
+  threadBadge?: string;
+  onOpenThread?: () => void;
+}
+
+export function MrpCard({
+  mrp,
+  onToggleSave,
+  onSaveNote,
+  threadBadge,
+  onOpenThread,
+}: MrpCardProps) {
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(mrp.savedNote ?? '');
+
+  function commitNote() {
+    onSaveNote?.(mrp, noteDraft.trim() || null);
+    setEditingNote(false);
+  }
+
+  return (
+    <article
+      className={`rounded-2xl border transition ${
+        mrp.saved
+          ? 'border-amber-500/40 bg-slate-900/75'
+          : 'border-slate-800/80 bg-slate-900/45'
+      }`}
+    >
+      {/* User Prompt */}
+      <div className="flex items-start justify-between gap-3 border-b border-slate-800/60 px-4 py-3">
+        <div className="min-w-0 flex-1">
+          {threadBadge && (
+            <button
+              type="button"
+              onClick={onOpenThread}
+              className="mb-1.5 inline-flex items-center rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-slate-700"
+            >
+              {threadBadge}
+            </button>
+          )}
+          <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">{mrp.userText}</p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              mrp.modelTier === 'neon'
+                ? 'bg-fuchsia-500/15 text-fuchsia-300 ring-1 ring-fuchsia-500/30'
+                : 'bg-sky-500/10 text-sky-300 ring-1 ring-sky-500/20'
+            }`}
+            title={mrp.model ?? mrp.modelTier}
+          >
+            {mrp.modelTier === 'neon' ? (
+              <Sparkles className="h-3 w-3" />
+            ) : (
+              <Cpu className="h-3 w-3" />
+            )}
+            {mrp.modelTier === 'neon' ? 'Neon' : 'Hydrogen'}
+          </span>
+
+          {onToggleSave && (
+            <button
+              type="button"
+              onClick={() => onToggleSave(mrp)}
+              title={mrp.saved ? 'Unsave MRP' : 'Save / Pin MRP'}
+              className={`rounded-lg p-1.5 transition ${
+                mrp.saved
+                  ? 'text-amber-400 hover:bg-amber-500/10'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              }`}
+            >
+              {mrp.saved ? (
+                <BookmarkCheck className="h-4 w-4" />
+              ) : (
+                <Bookmark className="h-4 w-4" />
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Assistant Response + Inline Reports */}
+      <div className="px-4 py-3.5">
+        <div className="ridgy-md text-sm text-slate-200">
+          <Markdown remarkPlugins={[remarkGfm]}>{mrp.assistantText}</Markdown>
+        </div>
+
+        {mrp.reports.map((report) => (
+          <InlineReportCard key={report.id} report={report} />
+        ))}
+
+        {/* Optional saved note */}
+        {mrp.saved && onSaveNote && (
+          <div className="mt-3 border-t border-slate-800/70 pt-2.5">
+            {editingNote ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && commitNote()}
+                  placeholder="Add a note to this saved MRP…"
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={commitNote}
+                  className="rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/30"
+                >
+                  Save
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteDraft(mrp.savedNote ?? '');
+                  setEditingNote(true);
+                }}
+                className="flex items-center gap-1.5 text-xs text-amber-300/80 hover:text-amber-300"
+              >
+                <StickyNote className="h-3.5 w-3.5" />
+                {mrp.savedNote ? mrp.savedNote : 'Add note…'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
