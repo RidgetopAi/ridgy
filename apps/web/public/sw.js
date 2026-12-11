@@ -1,24 +1,16 @@
-// Ridgy PWA Service Worker (offline shell + Web Push notifications)
-const CACHE_NAME = 'ridgy-shell-v2';
+// Ridgy PWA Service Worker (Web Push notifications + clean cache invalidation)
+const CACHE_NAME = 'ridgy-shell-v4';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/manifest.webmanifest', '/icon.svg']))
-  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/') || event.request.method !== 'GET') {
-    return;
-  }
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -34,11 +26,13 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  console.log('[Ridgy SW] push received:', payload);
+
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: payload.tag || 'ridgy-reminder',
       data: { url: payload.url || '/' },
     })

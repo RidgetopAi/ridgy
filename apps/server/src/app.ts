@@ -126,18 +126,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   registerVoiceRoutes(app, authService, voiceService);
 
   // Serve built PWA static assets in production if present
-  const webDist = path.resolve(__dirname, '../../..', 'web/dist');
+  const webDist = path.resolve(__dirname, '../..', 'web/dist');
   if (fs.existsSync(webDist)) {
     await app.register(fastifyStatic, {
       root: webDist,
       prefix: '/',
       wildcard: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
     });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api/')) {
+      if (req.url.startsWith('/api/') || req.url.startsWith('/assets/')) {
         return reply.code(404).send({ error: 'Not found' });
       }
-      return reply.sendFile('index.html');
+      return reply
+        .header('Cache-Control', 'no-cache, no-store, must-revalidate')
+        .sendFile('index.html');
     });
   }
 

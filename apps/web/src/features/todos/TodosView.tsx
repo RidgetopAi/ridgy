@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
@@ -49,6 +49,16 @@ export function TodosView() {
   const [remindLocal, setRemindLocal] = useState('');
   const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
+  const [thisDeviceSubscribed, setThisDeviceSubscribed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.pushManager.getSubscription())
+      .then((sub) => setThisDeviceSubscribed(Boolean(sub)))
+      .catch(() => {});
+  }, []);
 
   const todosQuery = useQuery({
     queryKey: ['todos', statusFilter],
@@ -131,6 +141,7 @@ export function TodosView() {
         userAgent: navigator.userAgent,
       });
       await queryClient.invalidateQueries({ queryKey: ['push-config'] });
+      setThisDeviceSubscribed(true);
       setPushStatusMsg('Push notifications enabled for this device!');
     } catch (err) {
       setPushStatusMsg(err instanceof Error ? err.message : 'Failed to enable push');
@@ -174,25 +185,27 @@ export function TodosView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            {pushCfg && pushCfg.subscriptionCount > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {!thisDeviceSubscribed && (
+              <button
+                type="button"
+                disabled={subscribing}
+                onClick={() => void handleEnablePush()}
+                className="flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                {subscribing ? 'Enabling…' : 'Enable Push on This Device'}
+              </button>
+            )}
+
+            {pushCfg && pushCfg.subscriptionCount > 0 && (
               <button
                 type="button"
                 onClick={() => void handleTestPush()}
                 className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
               >
                 <BellRing className="h-3.5 w-3.5" />
-                Push Active ({pushCfg.subscriptionCount}) · Test
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={subscribing}
-                onClick={() => void handleEnablePush()}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400 hover:text-sky-300 disabled:opacity-50"
-              >
-                <Bell className="h-3.5 w-3.5" />
-                {subscribing ? 'Enabling…' : 'Enable Push Reminders'}
+                Test Push ({pushCfg.subscriptionCount})
               </button>
             )}
           </div>

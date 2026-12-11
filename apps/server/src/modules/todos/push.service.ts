@@ -67,17 +67,18 @@ export class PushService {
   async sendToUser(
     userId: string,
     payload: PushMessagePayload
-  ): Promise<{ sent: number; failed: number }> {
-    if (!this.enabled) return { sent: 0, failed: 0 };
+  ): Promise<{ sent: number; failed: number; errors: string[] }> {
+    if (!this.enabled) return { sent: 0, failed: 0, errors: [] };
 
     const res = await this.pool.query<PushSubRow>(
       'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1',
       [userId]
     );
-    if (res.rows.length === 0) return { sent: 0, failed: 0 };
+    if (res.rows.length === 0) return { sent: 0, failed: 0, errors: [] };
 
     let sent = 0;
     let failed = 0;
+    const errors: string[] = [];
     const body = JSON.stringify(payload);
 
     for (const row of res.rows) {
@@ -95,7 +96,11 @@ export class PushService {
           .catch(() => {});
       } catch (err: unknown) {
         failed++;
-        const statusCode = (err as { statusCode?: number }).statusCode;
+        const e = err as { statusCode?: number; body?: string; message?: string };
+        const msg = `${e.statusCode ?? 'err'}: ${e.body || e.message || 'push failed'}`;
+        errors.push(msg);
+        console.warn('[push] delivery failed:', msg);
+        const statusCode = e.statusCode;
         // 404/410 = subscription expired or revoked; clean up automatically
         if (statusCode === 404 || statusCode === 410) {
           void this.pool
@@ -105,6 +110,6 @@ export class PushService {
       }
     }
 
-    return { sent, failed };
+    return { sent, failed, errors };
   }
 }

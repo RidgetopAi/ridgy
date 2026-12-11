@@ -61,7 +61,7 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     vapidPublicKey: overrides.vapidPublicKey ?? process.env.VAPID_PUBLIC_KEY ?? '',
     vapidPrivateKey: overrides.vapidPrivateKey ?? process.env.VAPID_PRIVATE_KEY ?? '',
     vapidSubject:
-      overrides.vapidSubject ?? process.env.VAPID_SUBJECT ?? 'mailto:admin@ridgy.local',
+      overrides.vapidSubject ?? process.env.VAPID_SUBJECT ?? 'mailto:ridgy@ridgetopai.net',
     reminderPollMs:
       overrides.reminderPollMs ?? Number(process.env.REMINDER_POLL_MS || 30_000),
   };
