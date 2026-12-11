@@ -1,0 +1,16 @@
+{
+  "name": "ridgy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ridgy personal assistant — modular monolith (Fastify + Postgres/pgvector + @ridgy/memory + React/Vite PWA)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:memory": "npm --workspace=@ridgy/memory test"
+  }
+}

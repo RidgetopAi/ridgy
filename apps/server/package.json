@@ -1,0 +1,11 @@
+{
+  "name": "@ridgy/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ridgy modular monolith backend (Fastify + Postgres/pgvector + @ridgy/memory)",
+  "dependencies": {
+    "@ridgy/memory": "0.1.0",
+    "@ridgy/shared": "0.1.0"
+  }
+}

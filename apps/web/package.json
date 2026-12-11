@@ -1,0 +1,10 @@
+{
+  "name": "@ridgy/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ridgy mobile-first PWA (React + Vite + TypeScript + Tailwind)",
+  "dependencies": {
+    "@ridgy/shared": "0.1.0"
+  }
+}

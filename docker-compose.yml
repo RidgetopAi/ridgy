@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: ridgy-pg
+    environment:
+      POSTGRES_USER: ridgy
+      POSTGRES_PASSWORD: ridgy_dev_password
+      POSTGRES_DB: ridgy
+    ports:
+      - "5440:5432"
+    volumes:
+      - ridgy_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ridgy -d ridgy"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ridgy_pg_data:
