@@ -5,12 +5,16 @@ import type { MemoryService } from '../modules/memory/memory.service.js';
 import type { TodosService } from '../modules/todos/todos.service.js';
 import type { CalendarService } from '../modules/google/calendar.service.js';
 import type { GmailService } from '../modules/google/gmail.service.js';
+import type { DocsService } from '../modules/docs/docs.service.js';
+import type { MandrelBridgeService } from '../modules/mandrel/mandrel.service.js';
 
 export interface ToolServices {
   memoryService: MemoryService;
   todosService: TodosService;
   calendarService: CalendarService;
   gmailService: GmailService;
+  docsService: DocsService;
+  mandrelService: MandrelBridgeService;
 }
 
 export interface ToolExecutionContext {
@@ -18,6 +22,8 @@ export interface ToolExecutionContext {
   memoryConversationId: string;
   modelTier: ModelTier;
   gmailSendEnabled: boolean;
+  mandrelEnabled: boolean;
+  mandrelDefaultProject: string | null;
   defaultTimezone: string;
   onReportCreated: (report: InlineReport) => void;
   escalateToNeon: (prompt: string, contextNotes?: string) => Promise<string>;
@@ -26,7 +32,7 @@ export interface ToolExecutionContext {
 
 export function buildAgentToolDeclarations(
   modelTier: ModelTier,
-  opts: { gmailSendEnabled?: boolean } = {}
+  opts: { gmailSendEnabled?: boolean; mandrelEnabled?: boolean } = {}
 ): FunctionDeclaration[] {
   const tools: FunctionDeclaration[] = [
     {
@@ -232,6 +238,43 @@ export function buildAgentToolDeclarations(
         required: ['to', 'subject', 'body'],
       },
     },
+    // === Slice 4: Uploaded Docs / Files ===
+    {
+      name: 'docs_list',
+      description:
+        'List the user’s uploaded documents (PDFs, price sheets, CSVs, Markdown/text notes) with their IDs, titles, filenames, and sizes.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {},
+      },
+    },
+    {
+      name: 'docs_search',
+      description:
+        'Search inside the user’s uploaded documents (PDFs, price sheets, specs, notes) using hybrid semantic + keyword search.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          query: { type: Type.STRING, description: 'What to look up inside uploaded documents.' },
+          document_id: { type: Type.STRING, description: 'Optional UUID to restrict search to one document.' },
+          limit: { type: Type.NUMBER, description: 'Max matching excerpts to return (default 6).' },
+        },
+        required: ['query'],
+      },
+    },
+    {
+      name: 'docs_read',
+      description: 'Read the full (or sliced) extracted text of an uploaded document by document_id.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          document_id: { type: Type.STRING, description: 'UUID of the uploaded document.' },
+          offset: { type: Type.NUMBER, description: 'Optional character offset (default 0).' },
+          limit: { type: Type.NUMBER, description: 'Optional max characters to return (default 12000).' },
+        },
+        required: ['document_id'],
+      },
+    },
     {
       name: 'create_report',
       description:
@@ -267,6 +310,50 @@ export function buildAgentToolDeclarations(
     });
   }
 
+  // Expose Mandrel Bridge tools only when user enables Mandrel in Settings
+  if (opts.mandrelEnabled) {
+    tools.push(
+      {
+        name: 'mandrel_briefing',
+        description:
+          'Fetch the live project briefing (latest handoff, open tasks, standing decisions) from Brian’s Mandrel engineering memory.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            project: { type: Type.STRING, description: 'Optional Mandrel project name (e.g. "ridgy").' },
+          },
+        },
+      },
+      {
+        name: 'mandrel_search',
+        description: 'Search across Brian’s Mandrel engineering memory (contexts, decisions, tasks).',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            query: { type: Type.STRING, description: 'Search query for Mandrel.' },
+            project: { type: Type.STRING, description: 'Optional Mandrel project name.' },
+          },
+          required: ['query'],
+        },
+      },
+      {
+        name: 'mandrel_store',
+        description:
+          'Store a note, idea, or engineering context directly into Brian’s Mandrel persistent memory.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            content: { type: Type.STRING, description: 'Content to store in Mandrel.' },
+            type: { type: Type.STRING, description: 'Context type: note, planning, discussion, lessons, milestone (default note).' },
+            tags: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Optional tags.' },
+            project: { type: Type.STRING, description: 'Optional Mandrel project name.' },
+          },
+          required: ['content'],
+        },
+      }
+    );
+  }
+
   // Architecture hook: Hydrogen can autonomously escalate hard reasoning to Neon
   if (modelTier === 'hydrogen') {
     tools.push({
@@ -293,7 +380,14 @@ export async function executeAgentTool(
   services: ToolServices,
   ctx: ToolExecutionContext
 ): Promise<Record<string, unknown>> {
-  const { memoryService, todosService, calendarService, gmailService } = services;
+  const {
+    memoryService,
+    todosService,
+    calendarService,
+    gmailService,
+    docsService,
+    mandrelService,
+  } = services;
 
   switch (name) {
     case 'web_search': {
@@ -521,6 +615,111 @@ export async function executeAgentTool(
         return { ok: true, sent };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Gmail send failed' };
+      }
+    }
+
+    case 'docs_list': {
+      try {
+        const documents = await docsService.listDocuments(ctx.userId);
+        return { ok: true, count: documents.length, documents };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to list documents' };
+      }
+    }
+
+    case 'docs_search': {
+      const query = String(args.query ?? '').trim();
+      if (!query) return { ok: false, error: 'query is required' };
+      try {
+        const hits = await docsService.searchDocuments(ctx.userId, {
+          query,
+          documentId: typeof args.document_id === 'string' ? args.document_id : undefined,
+          limit: typeof args.limit === 'number' ? args.limit : 6,
+        });
+        return { ok: true, count: hits.length, hits };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Document search failed' };
+      }
+    }
+
+    case 'docs_read': {
+      const docId = String(args.document_id ?? '').trim();
+      if (!docId) return { ok: false, error: 'document_id is required' };
+      try {
+        const doc = await docsService.getDocument(ctx.userId, docId);
+        const offset = typeof args.offset === 'number' && args.offset > 0 ? args.offset : 0;
+        const limit =
+          typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 24000) : 12000;
+        const slice = doc.contentText.slice(offset, offset + limit);
+        return {
+          ok: true,
+          id: doc.id,
+          title: doc.title,
+          filename: doc.filename,
+          totalChars: doc.charCount,
+          offset,
+          hasMore: offset + limit < doc.charCount,
+          text: slice,
+        };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to read document' };
+      }
+    }
+
+    case 'mandrel_briefing': {
+      if (!ctx.mandrelEnabled) {
+        return { ok: false, error: 'Mandrel Bridge is disabled in Ridgy Settings.' };
+      }
+      try {
+        const project =
+          typeof args.project === 'string' && args.project.trim()
+            ? args.project.trim()
+            : ctx.mandrelDefaultProject ?? undefined;
+        const briefing = await mandrelService.getBriefing(project);
+        return { ok: true, project: project ?? 'current', briefing };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Mandrel briefing failed' };
+      }
+    }
+
+    case 'mandrel_search': {
+      if (!ctx.mandrelEnabled) {
+        return { ok: false, error: 'Mandrel Bridge is disabled in Ridgy Settings.' };
+      }
+      const query = String(args.query ?? '').trim();
+      if (!query) return { ok: false, error: 'query is required' };
+      try {
+        const project =
+          typeof args.project === 'string' && args.project.trim()
+            ? args.project.trim()
+            : ctx.mandrelDefaultProject ?? undefined;
+        const output = await mandrelService.search(query, project);
+        return { ok: true, output };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Mandrel search failed' };
+      }
+    }
+
+    case 'mandrel_store': {
+      if (!ctx.mandrelEnabled) {
+        return { ok: false, error: 'Mandrel Bridge is disabled in Ridgy Settings.' };
+      }
+      const content = String(args.content ?? '').trim();
+      if (!content) return { ok: false, error: 'content is required' };
+      try {
+        const project =
+          typeof args.project === 'string' && args.project.trim()
+            ? args.project.trim()
+            : ctx.mandrelDefaultProject ?? undefined;
+        const output = await mandrelService.storeContext({
+          content,
+          type: typeof args.type === 'string' ? args.type : 'note',
+          tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+          project,
+        });
+        return { ok: true, output };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Mandrel store failed' };
       }
     }
 

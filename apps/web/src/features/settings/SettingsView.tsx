@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   Cpu,
   ExternalLink,
+  FileText,
   Loader2,
   Mail,
+  Network,
   Plus,
   ShieldCheck,
   Star,
@@ -39,6 +41,9 @@ export function SettingsView() {
   const [labelDraft, setLabelDraft] = useState('');
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [mandrelProjectDraft, setMandrelProjectDraft] = useState('');
+  const [mandrelPingMsg, setMandrelPingMsg] = useState<string | null>(null);
+  const [pingingMandrel, setPingingMandrel] = useState(false);
 
   const params = new URLSearchParams(window.location.search);
   const connectedEmail = params.get('google_connected');
@@ -64,12 +69,29 @@ export function SettingsView() {
   });
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (patch: { gmailSendEnabled?: boolean; defaultTimezone?: string }) =>
-      api.updateSettings(token, patch),
+    mutationFn: (patch: {
+      gmailSendEnabled?: boolean;
+      mandrelEnabled?: boolean;
+      mandrelDefaultProject?: string | null;
+      defaultTimezone?: string;
+    }) => api.updateSettings(token, patch),
     onSuccess: (next) => {
       queryClient.setQueryData(['settings'], next);
     },
   });
+
+  async function handlePingMandrel() {
+    setMandrelPingMsg(null);
+    setPingingMandrel(true);
+    try {
+      const res = await api.pingMandrel(token);
+      setMandrelPingMsg(res.ok ? `Connected: ${res.output || 'pong'}` : res.error || 'Ping failed');
+    } catch (err) {
+      setMandrelPingMsg(err instanceof Error ? err.message : 'Ping failed');
+    } finally {
+      setPingingMandrel(false);
+    }
+  }
 
   const setPrimaryMutation = useMutation({
     mutationFn: (accountId: string) =>
@@ -369,8 +391,87 @@ export function SettingsView() {
           )}
         </section>
 
-        {/* 3. Runtime & Subsystem Status Inventory */}
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* 3. Mandrel Engineering Bridge */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Network className="h-4 w-4 text-sky-400" />
+              <h3 className="text-sm font-semibold text-white">Mandrel Engineering Bridge</h3>
+            </div>
+            <StatusBadge
+              ok={data.mandrel.configured}
+              label={data.mandrel.configured ? 'Key Configured' : 'Needs MANDREL_API_KEY'}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-3">
+              <div>
+                <p className="text-sm font-medium text-slate-100">Enable Mandrel Tools in Chat</p>
+                <p className="text-xs text-slate-400">
+                  {data.mandrel.enabled
+                    ? 'On — Ridgy can call mandrel_briefing, mandrel_search, and mandrel_store.'
+                    : 'Off — Enable when you want Ridgy to read/write Mandrel projects on the go.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={updateSettingsMutation.isPending}
+                onClick={() =>
+                  updateSettingsMutation.mutate({ mandrelEnabled: !data.mandrel.enabled })
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                  data.mandrel.enabled ? 'bg-sky-500' : 'bg-slate-700'
+                }`}
+                aria-label="Toggle Mandrel Bridge"
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    data.mandrel.enabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={mandrelProjectDraft || data.mandrel.defaultProject || ''}
+                onChange={(e) => setMandrelProjectDraft(e.target.value)}
+                placeholder="Default Mandrel project (e.g. ridgy)"
+                className="min-w-[12rem] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  updateSettingsMutation.mutate({
+                    mandrelDefaultProject: mandrelProjectDraft.trim() || null,
+                  })
+                }
+                className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              >
+                Save Project
+              </button>
+              <button
+                type="button"
+                disabled={!data.mandrel.configured || pingingMandrel}
+                onClick={() => void handlePingMandrel()}
+                className="rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-40"
+              >
+                {pingingMandrel ? 'Pinging…' : 'Test Ping'}
+              </button>
+            </div>
+
+            {mandrelPingMsg && (
+              <p className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+                {mandrelPingMsg}
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Runtime & Subsystem Status Inventory */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5">
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
@@ -438,6 +539,17 @@ export function SettingsView() {
                 <dd className="font-semibold text-slate-200">{data.push.subscriptionCount}</dd>
               </div>
             </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <FileText className="h-3.5 w-3.5 text-sky-400" />
+                Docs
+              </div>
+              <StatusBadge ok={data.docs.documentCount > 0} label={`${data.docs.documentCount} files`} />
+            </div>
+            <p className="text-[11px] text-slate-400">Hybrid pgvector + FTS search</p>
           </div>
         </section>
       </div>

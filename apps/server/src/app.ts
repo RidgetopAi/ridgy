@@ -28,6 +28,10 @@ import { GmailService } from './modules/google/gmail.service.js';
 import { registerGoogleRoutes } from './modules/google/google.routes.js';
 import { SettingsService } from './modules/settings/settings.service.js';
 import { registerSettingsRoutes } from './modules/settings/settings.routes.js';
+import { DocsService } from './modules/docs/docs.service.js';
+import { registerDocsRoutes } from './modules/docs/docs.routes.js';
+import { MandrelBridgeService } from './modules/mandrel/mandrel.service.js';
+import { registerMandrelRoutes } from './modules/mandrel/mandrel.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -54,6 +58,8 @@ export interface RidgyAppContext {
   googleAuthService: GoogleAuthService;
   calendarService: CalendarService;
   gmailService: GmailService;
+  docsService: DocsService;
+  mandrelService: MandrelBridgeService;
   settingsService: SettingsService;
   chatService: ChatService;
   voiceService: VoiceService;
@@ -108,13 +114,29 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   const googleAuthService = new GoogleAuthService(pool, config);
   const calendarService = new CalendarService(googleAuthService);
   const gmailService = new GmailService(googleAuthService);
-  const settingsService = new SettingsService(pool, config, pushService, googleAuthService);
+  const docsService = new DocsService(pool, config, options.embedder);
+  const mandrelService = new MandrelBridgeService(config);
+  const settingsService = new SettingsService(
+    pool,
+    config,
+    pushService,
+    googleAuthService,
+    docsService,
+    mandrelService
+  );
 
   const agentClient =
     options.agentClient ??
     new GeminiAgentClient(
       config,
-      { memoryService, todosService, calendarService, gmailService },
+      {
+        memoryService,
+        todosService,
+        calendarService,
+        gmailService,
+        docsService,
+        mandrelService,
+      },
       settingsService
     );
   const chatService = new ChatService(
@@ -144,6 +166,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   registerTodosRoutes(app, authService, todosService, pushService);
   registerSettingsRoutes(app, authService, settingsService);
   registerGoogleRoutes(app, authService, googleAuthService, calendarService, gmailService);
+  registerDocsRoutes(app, authService, docsService);
+  registerMandrelRoutes(app, authService, mandrelService);
   registerChatRoutes(app, authService, chatService);
   registerVoiceRoutes(app, authService, voiceService);
 
@@ -190,6 +214,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     googleAuthService,
     calendarService,
     gmailService,
+    docsService,
+    mandrelService,
     settingsService,
     chatService,
     voiceService,

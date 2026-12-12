@@ -4,6 +4,9 @@ import type {
   ChatStreamEvent,
   CreateThreadRequest,
   CreateTodoRequest,
+  DocumentDetail,
+  DocumentSearchHit,
+  DocumentSummary,
   GmailMessageSummary,
   GoogleAccountSummary,
   MemoryBriefingResponse,
@@ -207,6 +210,36 @@ export const api = {
       `/api/google/gmail/messages?maxResults=${maxResults}`,
       token
     ),
+
+  // Slice 4: Docs / Files & Mandrel Bridge
+  listDocs: (token: string) =>
+    apiFetch<{ documents: DocumentSummary[] }>('/api/docs', token),
+
+  uploadDoc: (token: string, file: File, opts?: { title?: string; domain?: ThreadDomain }) => {
+    const form = new FormData();
+    if (opts?.title) form.append('title', opts.title);
+    if (opts?.domain) form.append('domain', opts.domain);
+    form.append('file', file, file.name);
+    return apiFetch<{ document: DocumentSummary }>('/api/docs/upload', token, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  getDoc: (token: string, docId: string) =>
+    apiFetch<{ document: DocumentDetail }>(`/api/docs/${docId}`, token),
+
+  deleteDoc: (token: string, docId: string) =>
+    apiFetch<void>(`/api/docs/${docId}`, token, { method: 'DELETE' }),
+
+  searchDocs: (token: string, query: string, documentId?: string) =>
+    apiFetch<{ hits: DocumentSearchHit[] }>('/api/docs/search', token, {
+      method: 'POST',
+      body: JSON.stringify({ query, documentId }),
+    }),
+
+  pingMandrel: (token: string) =>
+    apiFetch<{ ok: boolean; output?: string; error?: string }>('/api/mandrel/ping', token),
 };
 
 export async function streamChatMessage(

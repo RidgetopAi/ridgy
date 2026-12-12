@@ -8,6 +8,7 @@ import { Sidebar } from './features/sidebar/Sidebar';
 import { ChatView } from './features/chat/ChatView';
 import { SavedMrpsView } from './features/chat/SavedMrpsView';
 import { TodosView } from './features/todos/TodosView';
+import { DocsView } from './features/docs/DocsView';
 import { SettingsView } from './features/settings/SettingsView';
 import { MemoryDrawer } from './features/memory/MemoryDrawer';
 import { FullscreenReportModal } from './features/reports/InlineReportCard';
@@ -78,9 +79,11 @@ export function App() {
                   ? 'Saved MRPs'
                   : viewMode === 'todos'
                     ? 'Todos & Reminders'
-                    : viewMode === 'settings'
-                      ? 'Settings & Connections'
-                      : 'Ridgy'}
+                    : viewMode === 'docs'
+                      ? 'Docs & Files'
+                      : viewMode === 'settings'
+                        ? 'Settings & Connections'
+                        : 'Ridgy'}
               </h1>
             </div>
 
@@ -98,6 +101,8 @@ export function App() {
             <SavedMrpsView />
           ) : viewMode === 'todos' ? (
             <TodosView />
+          ) : viewMode === 'docs' ? (
+            <DocsView />
           ) : viewMode === 'settings' ? (
             <SettingsView />
           ) : (

@@ -48,6 +48,7 @@ export function buildSystemInstruction(
     'Use `web_search` whenever the user asks for live web information, local business listings, current prices, news, or anything that should be verified rather than guessed — and cite source links when presenting results.',
     'Use `create_todo`, `list_todos`, and `complete_todo` when the user wants to track tasks, follow-ups, or scheduled push reminders.',
     'Use Google Calendar (`calendar_list_events`, `calendar_create_event`, `calendar_update_event`) and Gmail (`gmail_search`, `gmail_read_thread`, `gmail_create_draft`) tools when the user asks about their schedule, emails, or wants to draft a message.',
+    'Use `docs_list`, `docs_search`, and `docs_read` when the user asks about uploaded PDFs, price sheets, specs, or documents.',
     'When a response calls for a structured document, plan, checklist, or comparison, call `create_report` to attach an inline Markdown Report View and keep your main chat reply brief.',
     'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
     modelTier === 'neon'
@@ -110,6 +111,7 @@ export class GeminiAgentClient implements AgentClient {
     const contents = buildConversationContents(input.verbatimHistory, input.userText);
     const toolDeclarations = buildAgentToolDeclarations(input.modelTier, {
       gmailSendEnabled: userSettings.gmailSendEnabled,
+      mandrelEnabled: userSettings.mandrelEnabled,
     });
 
     let fullText = '';
@@ -173,6 +175,8 @@ export class GeminiAgentClient implements AgentClient {
             memoryConversationId: input.memoryConversationId,
             modelTier: input.modelTier,
             gmailSendEnabled: userSettings.gmailSendEnabled,
+            mandrelEnabled: userSettings.mandrelEnabled,
+            mandrelDefaultProject: userSettings.mandrelDefaultProject,
             defaultTimezone: userSettings.defaultTimezone,
             onReportCreated: (report) => {
               reports.push(report);
@@ -348,6 +352,8 @@ export class GeminiAgentClient implements AgentClient {
           memoryConversationId: input.memoryConversationId,
           modelTier: input.modelTier,
           gmailSendEnabled: false,
+          mandrelEnabled: false,
+          mandrelDefaultProject: null,
           defaultTimezone: 'America/New_York',
           onReportCreated: (r) => {
             reports.push(r);

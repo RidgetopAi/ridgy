@@ -177,12 +177,16 @@ export interface WebSearchResult {
 
 export interface UserSettings {
   gmailSendEnabled: boolean;
+  mandrelEnabled: boolean;
+  mandrelDefaultProject: string | null;
   defaultTimezone: string;
   updatedAt: string;
 }
 
 export interface UpdateUserSettingsRequest {
   gmailSendEnabled?: boolean;
+  mandrelEnabled?: boolean;
+  mandrelDefaultProject?: string | null;
   defaultTimezone?: string;
 }
 
@@ -217,6 +221,15 @@ export interface SystemConfigStatus {
     oauthConfigured: boolean;
     redirectUri: string;
     accounts: GoogleAccountSummary[];
+  };
+  docs: {
+    documentCount: number;
+  };
+  mandrel: {
+    configured: boolean;
+    url: string | null;
+    enabled: boolean;
+    defaultProject: string | null;
   };
 }
 
@@ -258,4 +271,34 @@ export interface GmailThreadDetail {
     date: string;
     bodyText: string;
   }>;
+}
+
+// === Slice 4: Docs / Files & Mandrel Bridge ===
+
+export interface DocumentSummary {
+  id: string;
+  userId: string;
+  filename: string;
+  title: string;
+  mimeType: string;
+  sizeBytes: number;
+  domain: ThreadDomain;
+  charCount: number;
+  chunkCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  contentText: string;
+}
+
+export interface DocumentSearchHit {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  filename: string;
+  chunkIndex: number;
+  content: string;
+  score: number;
 }

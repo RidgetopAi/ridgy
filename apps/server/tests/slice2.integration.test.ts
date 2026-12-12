@@ -109,12 +109,16 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
       todosService: ctx.todosService,
       calendarService: ctx.calendarService,
       gmailService: ctx.gmailService,
+      docsService: ctx.docsService,
+      mandrelService: ctx.mandrelService,
     };
     const toolCtx = {
       userId: user.id,
       memoryConversationId: '00000000-0000-0000-0000-000000000000',
       modelTier: 'hydrogen' as const,
       gmailSendEnabled: false,
+      mandrelEnabled: false,
+      mandrelDefaultProject: null,
       defaultTimezone: 'America/New_York',
       onReportCreated: () => {},
       escalateToNeon: async (p: string) => p,

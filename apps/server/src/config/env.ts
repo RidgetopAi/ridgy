@@ -28,6 +28,9 @@ export interface ServerConfig {
   googleClientSecret: string;
   googleRedirectUri: string;
   tokenEncryptionKey: string;
+  mandrelUrl: string;
+  mandrelApiKey: string;
+  mandrelActorId: string;
 }
 
 export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -78,5 +81,8 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
       overrides.tokenEncryptionKey ??
       process.env.TOKEN_ENCRYPTION_KEY ??
       'ridgy-dev-local-encryption-key-change-in-prod',
+    mandrelUrl: overrides.mandrelUrl ?? process.env.MANDREL_URL ?? '',
+    mandrelApiKey: overrides.mandrelApiKey ?? process.env.MANDREL_API_KEY ?? '',
+    mandrelActorId: overrides.mandrelActorId ?? process.env.MANDREL_ACTOR_ID ?? 'ridgy',
   };
 }

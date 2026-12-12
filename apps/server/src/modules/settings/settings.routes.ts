@@ -6,6 +6,8 @@ import type { SettingsService } from './settings.service.js';
 
 const updateSettingsSchema = z.object({
   gmailSendEnabled: z.boolean().optional(),
+  mandrelEnabled: z.boolean().optional(),
+  mandrelDefaultProject: z.string().max(100).nullable().optional(),
   defaultTimezone: z.string().min(1).max(100).optional(),
 });
 
