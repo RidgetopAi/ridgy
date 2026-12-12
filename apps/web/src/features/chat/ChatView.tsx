@@ -163,6 +163,7 @@ export function ChatView() {
 
     setDraft('');
     setPendingAttachments([]);
+    requestAnimationFrame(() => textareaRef.current?.focus());
     setStreaming({
       userText: displayUserText,
       assistantText: '',
@@ -442,7 +443,6 @@ export function ChatView() {
                     ? 'Ask Ridgy (Gemini Neon deep reasoning)…'
                     : 'Message Ridgy…'
               }
-              disabled={Boolean(streaming)}
               className="max-h-[220px] min-h-[3.25rem] flex-1 resize-none overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50 sm:min-h-[4.25rem]"
             />
 
