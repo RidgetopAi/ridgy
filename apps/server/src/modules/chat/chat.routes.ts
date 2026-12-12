@@ -18,10 +18,15 @@ const updateThreadSchema = z.object({
   archived: z.boolean().optional(),
 });
 
-const sendMessageSchema = z.object({
-  text: z.string().min(1).max(40_000),
-  modelTier: z.enum(['hydrogen', 'neon']).optional(),
-});
+const sendMessageSchema = z
+  .object({
+    text: z.string().max(40_000).default(''),
+    modelTier: z.enum(['hydrogen', 'neon']).optional(),
+    attachmentIds: z.array(z.string().uuid()).max(6).optional(),
+  })
+  .refine((d) => d.text.trim().length > 0 || (d.attachmentIds?.length ?? 0) > 0, {
+    message: 'Message text or at least one image attachment is required',
+  });
 
 const updateMrpSchema = z.object({
   saved: z.boolean().optional(),
@@ -138,7 +143,8 @@ export function registerChatRoutes(
         id,
         parsed.data.text,
         parsed.data.modelTier ?? 'hydrogen',
-        emit
+        emit,
+        parsed.data.attachmentIds ?? []
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Streaming turn failed';

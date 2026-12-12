@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Bookmark, BookmarkCheck, Cpu, Sparkles, StickyNote } from 'lucide-react';
-import type { Mrp } from '@ridgy/shared';
+import { Bookmark, BookmarkCheck, Cpu, Download, Sparkles, StickyNote, X } from 'lucide-react';
+import type { Mrp, MrpAttachment } from '@ridgy/shared';
 import { InlineReportCard } from '../reports/InlineReportCard';
 
 interface MrpCardProps {
@@ -22,6 +22,16 @@ export function MrpCard({
 }: MrpCardProps) {
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(mrp.savedNote ?? '');
+  const [lightboxImg, setLightboxImg] = useState<MrpAttachment | null>(null);
+
+  useEffect(() => {
+    if (!lightboxImg) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImg(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxImg]);
 
   function commitNote() {
     onSaveNote?.(mrp, noteDraft.trim() || null);
@@ -49,6 +59,30 @@ export function MrpCard({
             </button>
           )}
           <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">{mrp.userText}</p>
+
+          {mrp.attachments && mrp.attachments.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {mrp.attachments.map((att) => (
+                <button
+                  key={att.id}
+                  type="button"
+                  onClick={() => setLightboxImg(att)}
+                  className="group relative overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 transition hover:border-sky-400/70 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  title={`View ${att.filename}`}
+                >
+                  <img
+                    src={att.url}
+                    alt={att.filename}
+                    loading="lazy"
+                    className="h-24 w-24 object-cover transition group-hover:scale-105 sm:h-28 sm:w-28"
+                  />
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-slate-950/75 px-1.5 py-0.5 text-[10px] text-slate-200">
+                    {att.filename}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -137,6 +171,46 @@ export function MrpCard({
           </div>
         )}
       </div>
+
+      {/* Full-screen image lightbox */}
+      {lightboxImg && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-sm"
+          onClick={() => setLightboxImg(null)}
+        >
+          <div
+            className="relative flex max-h-[92vh] max-w-[92vw] flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex w-full items-center justify-between gap-4 text-xs text-slate-300">
+              <span className="truncate font-medium">{lightboxImg.filename}</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={lightboxImg.url}
+                  download={lightboxImg.filename}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-slate-200 hover:bg-slate-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxImg(null)}
+                  className="rounded-lg bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+                  title="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <img
+              src={lightboxImg.url}
+              alt={lightboxImg.filename}
+              className="max-h-[82vh] max-w-full rounded-xl border border-slate-800 object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
     </article>
   );
 }

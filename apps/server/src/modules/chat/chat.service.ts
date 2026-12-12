@@ -5,6 +5,7 @@ import type {
   InlineReport,
   ModelTier,
   Mrp,
+  MrpAttachment,
   Thread,
   ThreadDomain,
   UpdateMrpRequest,
@@ -17,6 +18,7 @@ import {
   planBatchedCompaction,
 } from '../../agent/compaction.js';
 import type { MemoryService } from '../memory/memory.service.js';
+import type { AttachmentsService } from '../attachments/attachments.service.js';
 
 interface ThreadRow {
   id: string;
@@ -39,6 +41,7 @@ interface MrpRow {
   seq: number;
   user_text: string;
   assistant_text: string;
+  attachments?: MrpAttachment[];
   reports: InlineReport[];
   saved: boolean;
   saved_note: string | null;
@@ -62,13 +65,17 @@ function toThread(row: ThreadRow): Thread {
   };
 }
 
-function toMrp(row: MrpRow): Mrp {
+function toMrp(row: MrpRow, attachmentsService?: AttachmentsService): Mrp {
+  const rawAttachments = Array.isArray(row.attachments) ? row.attachments : [];
   return {
     id: row.id,
     threadId: row.thread_id,
     seq: row.seq,
     userText: row.user_text,
     assistantText: row.assistant_text,
+    attachments: attachmentsService
+      ? attachmentsService.refreshAttachmentUrls(rawAttachments)
+      : rawAttachments,
     reports: Array.isArray(row.reports) ? row.reports : [],
     saved: row.saved,
     savedNote: row.saved_note,
@@ -96,7 +103,8 @@ export class ChatService {
     private readonly pool: Pool,
     private readonly memoryService: MemoryService,
     private readonly agentClient: AgentClient,
-    private readonly compactionWindowSize: number = 12
+    private readonly compactionWindowSize: number = 12,
+    private readonly attachmentsService?: AttachmentsService
   ) {}
 
   async listThreads(
@@ -186,7 +194,7 @@ export class ChatService {
        ORDER BY seq ASC`,
       [threadId, userId]
     );
-    return res.rows.map(toMrp);
+    return res.rows.map((r) => toMrp(r, this.attachmentsService));
   }
 
   async listSavedMrps(userId: string): Promise<Array<Mrp & { threadTitle: string; threadDomain: ThreadDomain }>> {
@@ -201,7 +209,7 @@ export class ChatService {
       [userId]
     );
     return res.rows.map((r) => ({
-      ...toMrp(r),
+      ...toMrp(r, this.attachmentsService),
       threadTitle: r.thread_title,
       threadDomain: r.thread_domain,
     }));
@@ -225,7 +233,7 @@ export class ChatService {
        RETURNING *`,
       [nextSaved, nextNote, mrpId, userId]
     );
-    return toMrp(res.rows[0]);
+    return toMrp(res.rows[0], this.attachmentsService);
   }
 
   async consolidateThread(userId: string, threadId: string) {
@@ -250,7 +258,8 @@ export class ChatService {
     threadId: string,
     userText: string,
     modelTier: ModelTier,
-    emit: (event: ChatStreamEvent) => void
+    emit: (event: ChatStreamEvent) => void,
+    attachmentIds: string[] = []
   ): Promise<Mrp> {
     const thread = await this.getThreadRow(userId, threadId);
     const memoryConvId = await this.memoryService.ensureConversation(
@@ -264,23 +273,49 @@ export class ChatService {
       ]);
     }
 
+    // Resolve any attached images for this turn
+    const { attachments, inlineImages } =
+      this.attachmentsService && attachmentIds.length > 0
+        ? await this.attachmentsService.resolveForTurn(userId, attachmentIds)
+        : { attachments: [], inlineImages: [] };
+
+    const effectiveUserText =
+      userText.trim() ||
+      (attachments.length > 0 ? 'Analyze the attached image(s).' : '');
+
     // Load prior MRPs (lossless in Postgres)
     const priorRes = await this.pool.query<MrpRow>(
       'SELECT * FROM mrps WHERE thread_id = $1 ORDER BY seq ASC',
       [thread.id]
     );
-    const priorMrps = priorRes.rows.map(toMrp);
+    const priorMrps = priorRes.rows.map((r) => toMrp(r, this.attachmentsService));
     const nextSeq = priorMrps.length > 0 ? priorMrps[priorMrps.length - 1].seq + 1 : 1;
     const modelId = this.agentClient.resolveModelId(modelTier);
 
     // Insert pending MRP row
     const insertRes = await this.pool.query<MrpRow>(
-      `INSERT INTO mrps (thread_id, user_id, seq, user_text, assistant_text, reports, model, model_tier)
-       VALUES ($1, $2, $3, $4, '', '[]'::jsonb, $5, $6)
+      `INSERT INTO mrps (thread_id, user_id, seq, user_text, assistant_text, attachments, reports, model, model_tier)
+       VALUES ($1, $2, $3, $4, '', $5::jsonb, '[]'::jsonb, $6, $7)
        RETURNING *`,
-      [thread.id, userId, nextSeq, userText, modelId, modelTier]
+      [
+        thread.id,
+        userId,
+        nextSeq,
+        effectiveUserText,
+        JSON.stringify(attachments),
+        modelId,
+        modelTier,
+      ]
     );
     const pendingMrp = insertRes.rows[0];
+
+    if (this.attachmentsService && attachments.length > 0) {
+      await this.attachmentsService.linkToMrp(
+        userId,
+        pendingMrp.id,
+        attachments.map((a) => a.id)
+      );
+    }
 
     emit({
       type: 'mrp_started',
@@ -307,7 +342,8 @@ export class ChatService {
       passiveBriefing,
       threadSummary: thread.summary,
       verbatimHistory,
-      userText,
+      userText: effectiveUserText,
+      inlineImages,
       onTextDelta: (delta) => emit({ type: 'text_delta', delta }),
       onToolCall: (name, status, detail) => emit({ type: 'tool_call', name, status, detail }),
       onReportCreated: (report) => emit({ type: 'report_created', report }),
@@ -327,7 +363,7 @@ export class ChatService {
         pendingMrp.id,
       ]
     );
-    const completedMrp = toMrp(finalizedRes.rows[0]);
+    const completedMrp = toMrp(finalizedRes.rows[0], this.attachmentsService);
 
     // Update thread metadata & auto-title on first turn
     const shouldAutoTitle = nextSeq === 1 && thread.title === 'New Thread';
@@ -337,12 +373,16 @@ export class ChatService {
            last_message_at = NOW(),
            updated_at = NOW()
        WHERE id = $3`,
-      [shouldAutoTitle, deriveThreadTitle(userText), thread.id]
+      [shouldAutoTitle, deriveThreadTitle(effectiveUserText), thread.id]
     );
 
     // Feed @ridgy/memory (schedules 15-minute AutoSleep inactivity consolidation)
     try {
-      await this.memoryService.recordTurn(memoryConvId, userText, turnResult.assistantText);
+      const memoryUserText =
+        attachments.length > 0
+          ? `${effectiveUserText} [Attached images: ${attachments.map((a) => a.filename).join(', ')}]`
+          : effectiveUserText;
+      await this.memoryService.recordTurn(memoryConvId, memoryUserText, turnResult.assistantText);
     } catch (err) {
       console.warn('[chat] Failed to record turn in @ridgy/memory:', err);
     }

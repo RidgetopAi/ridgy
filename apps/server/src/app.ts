@@ -32,6 +32,9 @@ import { DocsService } from './modules/docs/docs.service.js';
 import { registerDocsRoutes } from './modules/docs/docs.routes.js';
 import { MandrelBridgeService } from './modules/mandrel/mandrel.service.js';
 import { registerMandrelRoutes } from './modules/mandrel/mandrel.routes.js';
+import { createObjectStorage, type ObjectStorage } from './modules/attachments/storage.js';
+import { AttachmentsService } from './modules/attachments/attachments.service.js';
+import { registerAttachmentsRoutes } from './modules/attachments/attachments.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +44,7 @@ export interface BuildAppOptions {
   agentClient?: AgentClient;
   extractor?: ExtractorFn;
   embedder?: EmbedFn;
+  objectStorage?: ObjectStorage;
   autoMigrate?: boolean;
   autoScheduleConsolidation?: boolean;
   autoScheduleReminders?: boolean;
@@ -60,6 +64,7 @@ export interface RidgyAppContext {
   gmailService: GmailService;
   docsService: DocsService;
   mandrelService: MandrelBridgeService;
+  attachmentsService: AttachmentsService;
   settingsService: SettingsService;
   chatService: ChatService;
   voiceService: VoiceService;
@@ -116,13 +121,20 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   const gmailService = new GmailService(googleAuthService);
   const docsService = new DocsService(pool, config, options.embedder);
   const mandrelService = new MandrelBridgeService(config);
+  const objectStorage = options.objectStorage ?? createObjectStorage(config);
+  const attachmentsService = new AttachmentsService(
+    pool,
+    objectStorage,
+    config.tokenEncryptionKey
+  );
   const settingsService = new SettingsService(
     pool,
     config,
     pushService,
     googleAuthService,
     docsService,
-    mandrelService
+    mandrelService,
+    attachmentsService
   );
 
   const agentClient =
@@ -143,7 +155,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     pool,
     memoryService,
     agentClient,
-    config.compactionWindowSize
+    config.compactionWindowSize,
+    attachmentsService
   );
   const voiceService = new VoiceService(agentClient);
 
@@ -168,6 +181,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   registerGoogleRoutes(app, authService, googleAuthService, calendarService, gmailService);
   registerDocsRoutes(app, authService, docsService);
   registerMandrelRoutes(app, authService, mandrelService);
+  registerAttachmentsRoutes(app, authService, attachmentsService);
   registerChatRoutes(app, authService, chatService);
   registerVoiceRoutes(app, authService, voiceService);
 
@@ -216,6 +230,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     gmailService,
     docsService,
     mandrelService,
+    attachmentsService,
     settingsService,
     chatService,
     voiceService,

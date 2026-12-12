@@ -9,6 +9,7 @@ import type { PushService } from '../todos/push.service.js';
 import type { GoogleAuthService } from '../google/google-auth.service.js';
 import type { DocsService } from '../docs/docs.service.js';
 import type { MandrelBridgeService } from '../mandrel/mandrel.service.js';
+import type { AttachmentsService } from '../attachments/attachments.service.js';
 
 interface SettingsRow {
   user_id: string;
@@ -36,7 +37,8 @@ export class SettingsService {
     private readonly pushService: PushService,
     private readonly googleAuthService: GoogleAuthService,
     private readonly docsService: DocsService,
-    private readonly mandrelService: MandrelBridgeService
+    private readonly mandrelService: MandrelBridgeService,
+    private readonly attachmentsService: AttachmentsService
   ) {}
 
   async getSettings(userId: string): Promise<UserSettings> {
@@ -120,6 +122,7 @@ export class SettingsService {
         enabled: settings.mandrelEnabled,
         defaultProject: settings.mandrelDefaultProject,
       },
+      storage: this.attachmentsService.storageInfo,
     };
   }
 }

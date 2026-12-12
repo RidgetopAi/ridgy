@@ -43,6 +43,15 @@ export interface InlineReport {
   createdAt: string;
 }
 
+export interface MrpAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  createdAt: string;
+}
+
 /**
  * First-class Message-Response Pair (MRP).
  * Maps 1:1 to a UI block, save/pin action, and attached inline Report Views.
@@ -53,6 +62,7 @@ export interface Mrp {
   seq: number;
   userText: string;
   assistantText: string;
+  attachments: MrpAttachment[];
   reports: InlineReport[];
   saved: boolean;
   savedNote: string | null;
@@ -83,6 +93,7 @@ export interface UpdateThreadRequest {
 export interface SendMessageRequest {
   text: string;
   modelTier?: ModelTier;
+  attachmentIds?: string[];
 }
 
 export interface UpdateMrpRequest {
@@ -230,6 +241,11 @@ export interface SystemConfigStatus {
     url: string | null;
     enabled: boolean;
     defaultProject: string | null;
+  };
+  storage: {
+    backend: 'local' | 's3';
+    bucket: string | null;
+    endpoint: string | null;
   };
 }
 

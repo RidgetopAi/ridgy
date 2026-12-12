@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Cpu, Loader2, Send, Sparkles, Wrench } from 'lucide-react';
-import type { InlineReport, ModelTier, Mrp } from '@ridgy/shared';
+import { Cpu, ImagePlus, Loader2, Send, Sparkles, Wrench, X } from 'lucide-react';
+import type { InlineReport, ModelTier, Mrp, MrpAttachment } from '@ridgy/shared';
 import { api, streamChatMessage } from '../../api/client';
 import { useUiStore } from '../../state/uiStore';
 import { MrpCard } from './MrpCard';
@@ -14,6 +22,7 @@ interface LiveTurnState {
   userText: string;
   assistantText: string;
   modelTier: ModelTier;
+  attachments: MrpAttachment[];
   reports: InlineReport[];
   activeTools: string[];
 }
@@ -27,10 +36,14 @@ export function ChatView() {
   const queryClient = useQueryClient();
 
   const [draft, setDraft] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<MrpAttachment[]>([]);
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [streaming, setStreaming] = useState<LiveTurnState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const mrpsQuery = useQuery({
     queryKey: ['mrps', activeThreadId],
@@ -60,9 +73,75 @@ export function ChatView() {
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [draft]);
 
+  async function uploadFiles(files: FileList | File[]) {
+    const list = Array.from(files).filter((f) => f.size > 0);
+    if (list.length === 0) return;
+
+    const remainingSlots = Math.max(0, 6 - pendingAttachments.length);
+    const toUpload = list.slice(0, remainingSlots);
+    if (toUpload.length === 0) {
+      setErrorMsg('Maximum 6 images per message.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setUploadingCount((c) => c + toUpload.length);
+
+    for (const file of toUpload) {
+      try {
+        const { attachment } = await api.uploadAttachment(token, file);
+        setPendingAttachments((prev) => [...prev, attachment]);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : `Failed to upload ${file.name}`);
+      } finally {
+        setUploadingCount((c) => Math.max(0, c - 1));
+      }
+    }
+  }
+
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    if (e.target.files) {
+      void uploadFiles(e.target.files);
+    }
+    e.target.value = '';
+  }
+
+  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      void uploadFiles(imageFiles);
+    }
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDraggingOver(false);
+    if (e.dataTransfer?.files?.length) {
+      void uploadFiles(e.dataTransfer.files);
+    }
+  }
+
+  async function handleRemovePending(att: MrpAttachment) {
+    setPendingAttachments((prev) => prev.filter((item) => item.id !== att.id));
+    try {
+      await api.deleteAttachment(token, att.id);
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
   async function handleSend() {
     const text = draft.trim();
-    if (!text || streaming) return;
+    if ((!text && pendingAttachments.length === 0) || streaming || uploadingCount > 0) return;
     setErrorMsg(null);
 
     let threadId = activeThreadId;
@@ -78,38 +157,52 @@ export function ChatView() {
       }
     }
 
+    const attachmentsToSend = pendingAttachments;
+    const attachmentIds = attachmentsToSend.map((a) => a.id);
+    const displayUserText = text || 'Analyze the attached image(s).';
+
     setDraft('');
+    setPendingAttachments([]);
     setStreaming({
-      userText: text,
+      userText: displayUserText,
       assistantText: '',
       modelTier,
+      attachments: attachmentsToSend,
       reports: [],
       activeTools: [],
     });
 
     try {
-      await streamChatMessage(token, threadId, text, modelTier, (ev) => {
-        if (ev.type === 'text_delta') {
-          setStreaming((prev) =>
-            prev ? { ...prev, assistantText: prev.assistantText + ev.delta } : prev
-          );
-        } else if (ev.type === 'tool_call') {
-          setStreaming((prev) => {
-            if (!prev) return prev;
-            const nextTools =
-              ev.status === 'running'
-                ? Array.from(new Set([...prev.activeTools, ev.name]))
-                : prev.activeTools.filter((t) => t !== ev.name);
-            return { ...prev, activeTools: nextTools };
-          });
-        } else if (ev.type === 'report_created') {
-          setStreaming((prev) =>
-            prev ? { ...prev, reports: [...prev.reports, ev.report] } : prev
-          );
-        } else if (ev.type === 'error') {
-          setErrorMsg(ev.message);
-        }
-      });
+      await streamChatMessage(
+        token,
+        threadId,
+        text,
+        modelTier,
+        (ev) => {
+          if (ev.type === 'text_delta') {
+            setStreaming((prev) =>
+              prev ? { ...prev, assistantText: prev.assistantText + ev.delta } : prev
+            );
+          } else if (ev.type === 'tool_call') {
+            setStreaming((prev) => {
+              if (!prev) return prev;
+              const nextTools =
+                ev.status === 'running'
+                  ? Array.from(new Set([...prev.activeTools, ev.name]))
+                  : prev.activeTools.filter((t) => t !== ev.name);
+              return { ...prev, activeTools: nextTools };
+            });
+          } else if (ev.type === 'report_created') {
+            setStreaming((prev) =>
+              prev ? { ...prev, reports: [...prev.reports, ev.report] } : prev
+            );
+          } else if (ev.type === 'error') {
+            setErrorMsg(ev.message);
+          }
+        },
+        undefined,
+        attachmentIds
+      );
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['mrps', threadId] }),
@@ -166,9 +259,23 @@ export function ChatView() {
           {streaming && (
             <article className="rounded-2xl border border-sky-500/40 bg-slate-900/70">
               <div className="flex items-start justify-between gap-3 border-b border-slate-800/60 px-4 py-3">
-                <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">
-                  {streaming.userText}
-                </p>
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">
+                    {streaming.userText}
+                  </p>
+                  {streaming.attachments.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {streaming.attachments.map((att) => (
+                        <img
+                          key={att.id}
+                          src={att.url}
+                          alt={att.filename}
+                          className="h-20 w-20 rounded-xl border border-slate-700/80 object-cover"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   {streaming.modelTier === 'neon' ? 'Neon' : 'Hydrogen'}
@@ -209,11 +316,55 @@ export function ChatView() {
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 border-t border-slate-800/80 bg-slate-950/95 px-3 py-3 safe-bottom sm:px-6 sm:py-4">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDraggingOver(true);
+        }}
+        onDragLeave={() => setIsDraggingOver(false)}
+        onDrop={handleDrop}
+        className={`shrink-0 border-t px-3 py-3 safe-bottom transition sm:px-6 sm:py-4 ${
+          isDraggingOver
+            ? 'border-sky-400 bg-sky-950/30'
+            : 'border-slate-800/80 bg-slate-950/95'
+        }`}
+      >
         <div className="mx-auto w-full max-w-3xl">
           {errorMsg && (
             <div className="mb-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
               {errorMsg}
+            </div>
+          )}
+
+          {/* Pending Image Attachments Strip */}
+          {(pendingAttachments.length > 0 || uploadingCount > 0) && (
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              {pendingAttachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="group relative overflow-hidden rounded-xl border border-slate-700 bg-slate-900"
+                >
+                  <img
+                    src={att.url}
+                    alt={att.filename}
+                    className="h-16 w-16 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleRemovePending(att)}
+                    className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/85 text-slate-200 transition hover:bg-rose-500 hover:text-white"
+                    title="Remove image"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              {uploadingCount > 0 && (
+                <div className="flex h-16 w-16 flex-col items-center justify-center rounded-xl border border-dashed border-sky-500/50 bg-sky-500/10 text-[10px] text-sky-300">
+                  <Loader2 className="mb-1 h-4 w-4 animate-spin" />
+                  Uploading
+                </div>
+              )}
             </div>
           )}
 
@@ -247,11 +398,30 @@ export function ChatView() {
             </div>
 
             <span className="hidden text-[11px] text-slate-500 sm:inline">
-              Enter to send · Shift+Enter for newline
+              Enter to send · Paste or drop photos
             </span>
           </div>
 
           <div className="flex items-end gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              multiple
+              onChange={handleFileChange}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={Boolean(streaming) || pendingAttachments.length >= 6}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 transition hover:border-sky-400 hover:text-sky-300 disabled:opacity-40"
+              title="Attach photo or camera image"
+            >
+              <ImagePlus className="h-4 w-4" />
+            </button>
+
             <VoiceButton
               disabled={Boolean(streaming)}
               onTranscript={(t) => setDraft((prev) => (prev ? `${prev} ${t}` : t))}
@@ -264,10 +434,13 @@ export function ChatView() {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               placeholder={
-                modelTier === 'neon'
-                  ? 'Ask Ridgy (Gemini Neon deep reasoning)…'
-                  : 'Message Ridgy…'
+                pendingAttachments.length > 0
+                  ? 'Add a note about the photo(s), or press Send…'
+                  : modelTier === 'neon'
+                    ? 'Ask Ridgy (Gemini Neon deep reasoning)…'
+                    : 'Message Ridgy…'
               }
               disabled={Boolean(streaming)}
               className="max-h-[220px] min-h-[3.25rem] flex-1 resize-none overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50 sm:min-h-[4.25rem]"
@@ -276,7 +449,11 @@ export function ChatView() {
             <button
               type="button"
               onClick={() => void handleSend()}
-              disabled={!draft.trim() || Boolean(streaming)}
+              disabled={
+                (!draft.trim() && pendingAttachments.length === 0) ||
+                Boolean(streaming) ||
+                uploadingCount > 0
+              }
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-slate-950 transition hover:bg-sky-400 disabled:opacity-40"
               title="Send"
             >

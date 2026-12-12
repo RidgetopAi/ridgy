@@ -3,7 +3,7 @@
 ## Mandrel Connection & Reference
 
 - **Connection:** Configured in `~/.gemini/config/mcp_config.json` (`mandrel-brian` → `https://brian.mandrel.ridgetopai.net/mcp`, actor `antigravity`, connection `antigravity-desk`).
-- **Lazy-loaded MCP tools:** In Antigravity CLI, `mandrel-brian` tools (`project`, `context`, `task`, `decision`, `graph`, etc.) are lazy-loaded — invoke them via `call_mcp_tool({ServerName:'mandrel-brian', ToolName:'<tool>', Arguments:{...}})`, not as top-level tool calls.
+- **Lazy-loaded MCP tools (IMPORTANT):** In Antigravity CLI, `mandrel-brian` tools (`project`, `context`, `task`, `decision`, `graph`, etc.) do **not** appear as top-level tools — they are lazy-loaded behind `call_mcp_tool` (usually near the end of your tool declarations) and listed under `<mcp_servers>`. Always invoke them via `call_mcp_tool({ServerName:'mandrel-brian', ToolName:'<tool>', Arguments:{...}})`. **Never** claim Mandrel tools are missing without first checking for `call_mcp_tool` and attempting a call.
 - **Source of truth:** Full reference lives at `~/Downloads/mandrel-local-guide.md`. If anything here disagrees with `discover({action:'explain', tool, op})`, **the server is right**.
 
 ### How work is organised in Mandrel
@@ -53,7 +53,7 @@ The old flat names (`context_store`, `task_update`, …) are still accepted on t
 
 ### Session start: do this before anything else
 
-1. **`project({action:'current'})`**: confirm you are on the expected project (if unbound, switch to the target project with `project({action:'switch', ...})`; if bound, the binding cannot drift and a mismatch returns `PROJECT_BINDING_MISMATCH`). If the Mandrel tools are missing or the server fails to connect, say so and stop.
+1. **`project({action:'current'})`** via `call_mcp_tool({ServerName:'mandrel-brian', ToolName:'project', Arguments:{action:'current'}})`: confirm you are on the expected project (if unbound, switch to the target project with `project({action:'switch', ...})`; if bound, the binding cannot drift and a mismatch returns `PROJECT_BINDING_MISMATCH`). Only say Mandrel is unavailable and stop if `call_mcp_tool` itself fails or is absent after checking your full tool list.
 2. **Recall the live handoff:** `context({action:'search', tags:['ref:resume'], limit:1})`. For a full orientation in one call, use `project({action:'briefing'})`. It returns the latest live handoff, open tasks, live decisions and dead ends as markdown.
 3. **Read the MODE and PATH lines back before acting.** Say *"Resuming <branch> in <MODE> mode; trunk is at <position>"*. If the handoff has **no MODE or no PATH, ASK.** Do not default to build.
 4. **`graph({action:'branch_current'})`**: you may already be standing somewhere, because positions also open as a byproduct. If you're not, and the handoff names a spine, run `graph({action:'branch_open', id:'<id8>'})`.

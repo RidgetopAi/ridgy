@@ -545,11 +545,20 @@ export function SettingsView() {
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                 <FileText className="h-3.5 w-3.5 text-sky-400" />
-                Docs
+                Docs & Media
               </div>
-              <StatusBadge ok={data.docs.documentCount > 0} label={`${data.docs.documentCount} files`} />
+              <StatusBadge
+                ok={data.storage?.backend === 's3' || data.docs.documentCount > 0}
+                label={
+                  data.storage?.backend === 's3'
+                    ? `S3 (${data.storage.bucket})`
+                    : 'Local Storage'
+                }
+              />
             </div>
-            <p className="text-[11px] text-slate-400">Hybrid pgvector + FTS search</p>
+            <p className="text-[11px] text-slate-400">
+              {data.docs.documentCount} indexed docs · Field image uploads active
+            </p>
           </div>
         </section>
       </div>

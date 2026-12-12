@@ -31,6 +31,14 @@ export interface ServerConfig {
   mandrelUrl: string;
   mandrelApiKey: string;
   mandrelActorId: string;
+  storageBackend: 'local' | 's3';
+  localStorageDir: string;
+  s3Endpoint: string;
+  s3Bucket: string;
+  s3Region: string;
+  s3AccessKey: string;
+  s3SecretKey: string;
+  s3ForcePathStyle: boolean;
 }
 
 export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -84,5 +92,30 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     mandrelUrl: overrides.mandrelUrl ?? process.env.MANDREL_URL ?? '',
     mandrelApiKey: overrides.mandrelApiKey ?? process.env.MANDREL_API_KEY ?? '',
     mandrelActorId: overrides.mandrelActorId ?? process.env.MANDREL_ACTOR_ID ?? 'ridgy',
+    storageBackend:
+      overrides.storageBackend ??
+      (process.env.STORAGE_BACKEND === 's3' ||
+      (process.env.STORAGE_BACKEND !== 'local' &&
+        Boolean(
+          process.env.S3_ENDPOINT &&
+            process.env.S3_BUCKET &&
+            process.env.S3_ACCESS_KEY &&
+            process.env.S3_SECRET_KEY
+        ))
+        ? 's3'
+        : 'local'),
+    localStorageDir:
+      overrides.localStorageDir ??
+      (process.env.LOCAL_STORAGE_DIR?.trim() || path.join(REPO_ROOT, 'data', 'uploads')),
+    s3Endpoint: overrides.s3Endpoint ?? process.env.S3_ENDPOINT ?? '',
+    s3Bucket: overrides.s3Bucket ?? process.env.S3_BUCKET ?? '',
+    s3Region: overrides.s3Region ?? process.env.S3_REGION ?? 'us-east-1',
+    s3AccessKey: overrides.s3AccessKey ?? process.env.S3_ACCESS_KEY ?? '',
+    s3SecretKey: overrides.s3SecretKey ?? process.env.S3_SECRET_KEY ?? '',
+    s3ForcePathStyle:
+      overrides.s3ForcePathStyle ??
+      (process.env.S3_FORCE_PATH_STYLE !== undefined
+        ? process.env.S3_FORCE_PATH_STYLE === 'true'
+        : true),
   };
 }

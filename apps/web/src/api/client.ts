@@ -12,6 +12,7 @@ import type {
   MemoryBriefingResponse,
   ModelTier,
   Mrp,
+  MrpAttachment,
   PushConfigResponse,
   PushSubscriptionPayload,
   SystemConfigStatus,
@@ -240,6 +241,19 @@ export const api = {
 
   pingMandrel: (token: string) =>
     apiFetch<{ ok: boolean; output?: string; error?: string }>('/api/mandrel/ping', token),
+
+  // Slice 5: Field Image Uploads & S3 Object Storage
+  uploadAttachment: (token: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file, file.name || 'photo.jpg');
+    return apiFetch<{ attachment: MrpAttachment }>('/api/attachments/upload', token, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  deleteAttachment: (token: string, attachmentId: string) =>
+    apiFetch<void>(`/api/attachments/${attachmentId}`, token, { method: 'DELETE' }),
 };
 
 export async function streamChatMessage(
@@ -248,7 +262,8 @@ export async function streamChatMessage(
   text: string,
   modelTier: ModelTier,
   onEvent: (event: ChatStreamEvent) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  attachmentIds?: string[]
 ): Promise<void> {
   const res = await fetch(`/api/threads/${threadId}/messages`, {
     method: 'POST',
@@ -257,7 +272,11 @@ export async function streamChatMessage(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ text, modelTier }),
+    body: JSON.stringify({
+      text,
+      modelTier,
+      ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
+    }),
     signal,
   });
 

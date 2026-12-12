@@ -2,6 +2,7 @@ import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import type { InlineReport, ModelTier, Mrp, WebSearchResult, WebSearchSource } from '@ridgy/shared';
 import type { ServerConfig } from '../config/env.js';
 import type { SettingsService } from '../modules/settings/settings.service.js';
+import type { InlineImageInput } from '../modules/attachments/attachments.service.js';
 import { buildAgentToolDeclarations, executeAgentTool, type ToolServices } from './tools.js';
 
 export interface RunAgentTurnInput {
@@ -12,6 +13,7 @@ export interface RunAgentTurnInput {
   threadSummary: string | null;
   verbatimHistory: Mrp[];
   userText: string;
+  inlineImages?: InlineImageInput[];
   onTextDelta: (delta: string) => void;
   onToolCall: (name: string, status: 'running' | 'done', detail?: string) => void;
   onReportCreated: (report: InlineReport) => void;
@@ -49,6 +51,7 @@ export function buildSystemInstruction(
     'Use `create_todo`, `list_todos`, and `complete_todo` when the user wants to track tasks, follow-ups, or scheduled push reminders.',
     'Use Google Calendar (`calendar_list_events`, `calendar_create_event`, `calendar_update_event`) and Gmail (`gmail_search`, `gmail_read_thread`, `gmail_create_draft`) tools when the user asks about their schedule, emails, or wants to draft a message.',
     'Use `docs_list`, `docs_search`, and `docs_read` when the user asks about uploaded PDFs, price sheets, specs, or documents.',
+    'When the user attaches images or field photos (flooring samples, showroom displays, room layouts, labels, receipts), inspect the visual details carefully and give concrete, practical observations.',
     'When a response calls for a structured document, plan, checklist, or comparison, call `create_report` to attach an inline Markdown Report View and keep your main chat reply brief.',
     'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
     modelTier === 'neon'
@@ -67,15 +70,38 @@ export function buildSystemInstruction(
   return sections.join('\n');
 }
 
-export function buildConversationContents(verbatimHistory: Mrp[], userText: string): Content[] {
+export function buildConversationContents(
+  verbatimHistory: Mrp[],
+  userText: string,
+  inlineImages: InlineImageInput[] = []
+): Content[] {
   const contents: Content[] = [];
   for (const mrp of verbatimHistory) {
-    contents.push({ role: 'user', parts: [{ text: mrp.userText }] });
+    const attachmentNote =
+      mrp.attachments && mrp.attachments.length > 0
+        ? `[Attached ${mrp.attachments.length} image(s): ${mrp.attachments.map((a) => a.filename).join(', ')}]\n`
+        : '';
+    contents.push({ role: 'user', parts: [{ text: `${attachmentNote}${mrp.userText}` }] });
     if (mrp.assistantText.trim()) {
       contents.push({ role: 'model', parts: [{ text: mrp.assistantText }] });
     }
   }
-  contents.push({ role: 'user', parts: [{ text: userText }] });
+
+  const currentParts: Part[] = [];
+  if (userText.trim()) {
+    currentParts.push({ text: userText });
+  } else if (inlineImages.length > 0) {
+    currentParts.push({ text: 'Please inspect and describe the attached image(s).' });
+  }
+  for (const img of inlineImages) {
+    currentParts.push({
+      inlineData: {
+        mimeType: img.mimeType,
+        data: img.dataBase64,
+      },
+    });
+  }
+  contents.push({ role: 'user', parts: currentParts });
   return contents;
 }
 
@@ -108,7 +134,11 @@ export class GeminiAgentClient implements AgentClient {
       input.threadSummary,
       input.modelTier
     );
-    const contents = buildConversationContents(input.verbatimHistory, input.userText);
+    const contents = buildConversationContents(
+      input.verbatimHistory,
+      input.userText,
+      input.inlineImages ?? []
+    );
     const toolDeclarations = buildAgentToolDeclarations(input.modelTier, {
       gmailSendEnabled: userSettings.gmailSendEnabled,
       mandrelEnabled: userSettings.mandrelEnabled,
@@ -367,10 +397,15 @@ export class GeminiAgentClient implements AgentClient {
       input.onToolCall('create_report', 'done');
     }
 
+    const imgSuffix =
+      input.inlineImages && input.inlineImages.length > 0
+        ? ` [Attached ${input.inlineImages.length} image(s): ${input.inlineImages.map((i) => i.filename).join(', ')}]`
+        : '';
+
     const reply =
       input.modelTier === 'neon'
-        ? `[Neon (${model}) — mock mode] Received: "${input.userText}". Set GEMINI_API_KEY in .env for live Gemini 4 Neon responses.`
-        : `[Hydrogen (${model}) — mock mode] Received: "${input.userText}". Set GEMINI_API_KEY in .env for live Gemini 4 Hydrogen responses.`;
+        ? `[Neon (${model}) — mock mode] Received: "${input.userText}"${imgSuffix}. Set GEMINI_API_KEY in .env for live Gemini 4 Neon responses.`
+        : `[Hydrogen (${model}) — mock mode] Received: "${input.userText}"${imgSuffix}. Set GEMINI_API_KEY in .env for live Gemini 4 Hydrogen responses.`;
 
     // Stream in two chunks to exercise SSE delta handling
     const mid = Math.floor(reply.length / 2);
