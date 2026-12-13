@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { THREAD_DOMAINS, type ThreadDomain } from '@ridgy/shared';
 import type { AuthService } from '../auth/auth.service.js';
-import { createRequireAuth } from '../auth/auth.plugin.js';
+import { createRequireAuth, extractBearerToken } from '../auth/auth.plugin.js';
 import { DocNotFoundError, DocValidationError, type DocsService } from './docs.service.js';
 
 const searchSchema = z.object({
@@ -50,6 +50,41 @@ export function registerDocsRoutes(
       if (err instanceof DocValidationError) {
         return reply.code(400).send({ error: err.message });
       }
+      throw err;
+    }
+  });
+
+  app.get('/api/docs/:id/content', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const query = req.query as { exp?: string; sig?: string; download?: string };
+
+    let authorizedUserId: string | undefined;
+    const hasValidSig = docsService.verifyDocumentSignature(id, query.exp, query.sig);
+
+    if (!hasValidSig) {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return reply.code(401).send({ error: 'Authentication or valid signature required' });
+      }
+      const user = await authService.verifyToken(token);
+      if (!user) {
+        return reply.code(401).send({ error: 'Invalid or expired token' });
+      }
+      authorizedUserId = user.id;
+    }
+
+    try {
+      const content = await docsService.getDocumentContent(id, authorizedUserId);
+      const safeName = content.filename.replace(/["\r\n]/g, '_');
+      const disposition = query.download === '1' ? 'attachment' : 'inline';
+      return reply
+        .header('Content-Type', content.mimeType)
+        .header('Content-Disposition', `${disposition}; filename="${safeName}"`)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'private, max-age=3600')
+        .send(content.body);
+    } catch (err) {
+      if (err instanceof DocNotFoundError) return reply.code(404).send({ error: err.message });
       throw err;
     }
   });

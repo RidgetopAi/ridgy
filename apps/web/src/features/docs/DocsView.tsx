@@ -1,6 +1,8 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Download,
+  ExternalLink,
   FileText,
   Loader2,
   Search,
@@ -34,6 +36,7 @@ export function DocsView() {
   const [searchHits, setSearchHits] = useState<DocumentSearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<DocumentDetail | null>(null);
+  const [previewMode, setPreviewMode] = useState<'original' | 'text'>('original');
 
   const docsQuery = useQuery({
     queryKey: ['docs'],
@@ -89,6 +92,13 @@ export function DocsView() {
   async function openPreview(docId: string) {
     try {
       const { document } = await api.getDoc(token, docId);
+      setPreviewMode(
+        document.hasOriginalFile &&
+          document.fileUrl &&
+          document.mimeType.toLowerCase().startsWith('application/pdf')
+          ? 'original'
+          : 'text'
+      );
       setPreviewDoc(document);
     } catch {
       // ignore
@@ -264,27 +274,109 @@ export function DocsView() {
         )}
       </div>
 
-      {/* Document Text Preview Modal */}
+      {/* Document Preview Modal */}
       {previewDoc && (
         <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur safe-top safe-bottom">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+            <div className="min-w-0 flex-1">
               <h3 className="truncate text-sm font-semibold text-white">{previewDoc.title}</h3>
-              <p className="text-[11px] text-slate-400">
-                {previewDoc.filename} · {previewDoc.charCount.toLocaleString()} chars
+              <p className="truncate text-[11px] text-slate-400">
+                {previewDoc.filename} · {formatBytes(previewDoc.sizeBytes)} ·{' '}
+                {previewDoc.charCount.toLocaleString()} chars
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setPreviewDoc(null)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <X className="h-5 w-5" />
-            </button>
+
+            <div className="flex items-center gap-1.5">
+              {previewDoc.hasOriginalFile &&
+                previewDoc.fileUrl &&
+                previewDoc.mimeType.toLowerCase().startsWith('application/pdf') && (
+                  <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('original')}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        previewMode === 'original'
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Original PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('text')}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        previewMode === 'text'
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Agent Text
+                    </button>
+                  </div>
+                )}
+
+              {previewDoc.hasOriginalFile && previewDoc.fileUrl && (
+                <>
+                  <a
+                    href={previewDoc.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open original file in new tab"
+                    className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Open</span>
+                  </a>
+                  <a
+                    href={`${previewDoc.fileUrl}&download=1`}
+                    download={previewDoc.filename}
+                    title="Download original file"
+                    className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Download</span>
+                  </a>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </div>
-          <pre className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto whitespace-pre-wrap px-5 py-5 font-sans text-xs leading-relaxed text-slate-200">
-            {previewDoc.contentText}
-          </pre>
+
+          {previewMode === 'original' && previewDoc.hasOriginalFile && previewDoc.fileUrl ? (
+            <iframe
+              src={previewDoc.fileUrl}
+              title={previewDoc.title}
+              className="h-full w-full flex-1 border-0 bg-white"
+            />
+          ) : (
+            <div className="flex-1 overflow-y-auto">
+              {!previewDoc.hasOriginalFile && (
+                <div className="mx-auto mt-4 max-w-3xl px-5">
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-[11px] text-amber-200">
+                    This document was uploaded before original file storage was enabled. Re-upload it
+                    to store and view the original formatted file in S3.
+                  </div>
+                </div>
+              )}
+              <pre
+                className={`mx-auto w-full max-w-3xl whitespace-pre-wrap px-5 py-5 text-xs leading-relaxed text-slate-200 ${
+                  /\.(csv|tsv|json|ya?ml|sql|ts|js|py)$/i.test(previewDoc.filename)
+                    ? 'font-mono'
+                    : 'font-sans'
+                }`}
+              >
+                {previewDoc.contentText}
+              </pre>
+            </div>
+          )}
         </div>
       )}
     </div>

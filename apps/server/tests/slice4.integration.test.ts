@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Pool } from 'pg';
@@ -38,10 +41,14 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
   await setupPool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await setupPool.end();
 
+  const tmpStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ridgy-slice4-docs-'));
+
   const ctx = await buildApp({
     config: {
       databaseUrl: TEST_DB_URL,
       geminiApiKey: '',
+      storageBackend: 'local',
+      localStorageDir: tmpStorageDir,
     },
     autoScheduleConsolidation: false,
     autoScheduleReminders: false,
@@ -99,6 +106,45 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
     assert.equal(doc.filename, 'elias-wilf-lvp-prices.csv');
     assert.equal(doc.domain, 'work');
     assert.equal(doc.chunkCount, 1);
+    assert.equal(doc.hasOriginalFile, true);
+    assert.match(String(doc.fileUrl), /^\/api\/docs\/.+\/content\?exp=\d+&sig=[a-f0-9]+$/);
+
+    // 1b. Original file is served via signed URL (inline & download) and rejects unsigned unauth requests
+    const unauthContentRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/docs/${doc.id}/content`,
+    });
+    assert.equal(unauthContentRes.statusCode, 401);
+
+    const signedInlineRes = await ctx.app.inject({
+      method: 'GET',
+      url: doc.fileUrl,
+    });
+    assert.equal(signedInlineRes.statusCode, 200);
+    assert.equal(signedInlineRes.body, csvBody);
+    assert.match(String(signedInlineRes.headers['content-type']), /text\/csv/);
+    assert.match(
+      String(signedInlineRes.headers['content-disposition']),
+      /^inline; filename="elias-wilf-lvp-prices\.csv"$/
+    );
+
+    const signedDownloadRes = await ctx.app.inject({
+      method: 'GET',
+      url: `${doc.fileUrl}&download=1`,
+    });
+    assert.equal(signedDownloadRes.statusCode, 200);
+    assert.match(
+      String(signedDownloadRes.headers['content-disposition']),
+      /^attachment; filename="elias-wilf-lvp-prices\.csv"$/
+    );
+
+    const bearerContentRes = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/docs/${doc.id}/content`,
+      headers: authHeaders,
+    });
+    assert.equal(bearerContentRes.statusCode, 200);
+    assert.equal(bearerContentRes.body, csvBody);
 
     // 2. Hybrid search via REST
     const searchRes = await ctx.app.inject({
@@ -168,7 +214,22 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
     assert.equal(settingsRes.statusCode, 200);
     assert.equal(settingsRes.json().docs.documentCount, 1);
     assert.equal(settingsRes.json().mandrel.enabled, false);
+
+    // 6. Deleting document removes DB record and stored object
+    const deleteRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/docs/${doc.id}`,
+      headers: authHeaders,
+    });
+    assert.equal(deleteRes.statusCode, 204);
+
+    const deletedContentRes = await ctx.app.inject({
+      method: 'GET',
+      url: doc.fileUrl,
+    });
+    assert.equal(deletedContentRes.statusCode, 404);
   } finally {
     await ctx.close();
+    await fs.rm(tmpStorageDir, { recursive: true, force: true });
   }
 });

@@ -301,6 +301,8 @@ export interface DocumentSummary {
   domain: ThreadDomain;
   charCount: number;
   chunkCount: number;
+  hasOriginalFile: boolean;
+  fileUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }

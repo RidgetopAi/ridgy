@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
 import type { Pool } from 'pg';
 import { createGemmaEmbedder, type EmbedFn } from '@ridgy/memory';
 import type {
@@ -7,7 +9,39 @@ import type {
   ThreadDomain,
 } from '@ridgy/shared';
 import type { ServerConfig } from '../../config/env.js';
+import { createObjectStorage, type ObjectStorage } from '../attachments/storage.js';
 import { chunkText, extractDocumentText, isSupportedDocument } from './extract.js';
+
+const EXT_TO_DOC_MIME: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.markdown': 'text/markdown; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.yaml': 'text/yaml; charset=utf-8',
+  '.yml': 'text/yaml; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.ts': 'text/plain; charset=utf-8',
+  '.js': 'text/plain; charset=utf-8',
+  '.py': 'text/plain; charset=utf-8',
+  '.sql': 'text/plain; charset=utf-8',
+};
+
+function resolveDocumentMimeType(filename: string, rawMimeType?: string): string {
+  const normalized = (rawMimeType ?? '').split(';')[0].trim().toLowerCase();
+  if (normalized && normalized !== 'application/octet-stream') {
+    return rawMimeType!.trim();
+  }
+  const ext = path.extname(filename).toLowerCase();
+  return EXT_TO_DOC_MIME[ext] ?? (normalized || 'application/octet-stream');
+}
+
+function safeExtension(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  return /^\.[a-z0-9]{1,10}$/.test(ext) ? ext : '';
+}
 
 interface DocumentRow {
   id: string;
@@ -20,31 +54,10 @@ interface DocumentRow {
   content_text: string;
   char_count: number;
   chunk_count: number;
+  storage_backend: 'local' | 's3' | null;
+  storage_key: string | null;
   created_at: Date;
   updated_at: Date;
-}
-
-function toSummary(row: DocumentRow): DocumentSummary {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    filename: row.filename,
-    title: row.title,
-    mimeType: row.mime_type,
-    sizeBytes: row.size_bytes,
-    domain: row.domain,
-    charCount: row.char_count,
-    chunkCount: row.chunk_count,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
-  };
-}
-
-function toDetail(row: DocumentRow): DocumentDetail {
-  return {
-    ...toSummary(row),
-    contentText: row.content_text,
-  };
 }
 
 function toVectorLiteral(vec: number[]): string {
@@ -67,11 +80,14 @@ export class DocValidationError extends Error {
 
 export class DocsService {
   private readonly embed: EmbedFn;
+  private readonly storage: ObjectStorage;
+  private readonly signingKey: string;
 
   constructor(
     private readonly pool: Pool,
     config: ServerConfig,
-    embedder?: EmbedFn
+    embedder?: EmbedFn,
+    storage?: ObjectStorage
   ) {
     this.embed =
       embedder ??
@@ -80,6 +96,66 @@ export class DocsService {
         model: config.embeddingModel,
         dim: 768,
       });
+    this.storage = storage ?? createObjectStorage(config);
+    this.signingKey = config.tokenEncryptionKey;
+  }
+
+  signDocumentUrl(docId: string, ttlSeconds = 86_400): string {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const sig = this.computeSignature(docId, exp);
+    return `/api/docs/${docId}/content?exp=${exp}&sig=${sig}`;
+  }
+
+  verifyDocumentSignature(
+    docId: string,
+    expRaw: string | undefined,
+    sig: string | undefined
+  ): boolean {
+    if (!expRaw || !sig) return false;
+    const exp = Number(expRaw);
+    if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) {
+      return false;
+    }
+    const expected = this.computeSignature(docId, exp);
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const actualBuf = Buffer.from(sig, 'hex');
+    if (expectedBuf.length === 0 || expectedBuf.length !== actualBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  }
+
+  private computeSignature(docId: string, exp: number): string {
+    return crypto
+      .createHmac('sha256', this.signingKey)
+      .update(`doc:${docId}:${exp}`)
+      .digest('hex');
+  }
+
+  private toSummary(row: DocumentRow): DocumentSummary {
+    const hasOriginalFile = Boolean(row.storage_key);
+    return {
+      id: row.id,
+      userId: row.user_id,
+      filename: row.filename,
+      title: row.title,
+      mimeType: row.mime_type,
+      sizeBytes: row.size_bytes,
+      domain: row.domain,
+      charCount: row.char_count,
+      chunkCount: row.chunk_count,
+      hasOriginalFile,
+      fileUrl: hasOriginalFile ? this.signDocumentUrl(row.id) : null,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+    };
+  }
+
+  private toDetail(row: DocumentRow): DocumentDetail {
+    return {
+      ...this.toSummary(row),
+      contentText: row.content_text,
+    };
   }
 
   async uploadDocument(
@@ -131,25 +207,35 @@ export class DocsService {
       }
     }
 
+    const docId = crypto.randomUUID();
+    const resolvedMimeType = resolveDocumentMimeType(input.filename, input.mimeType);
+    const storageKey = `users/${userId}/docs/${docId}${safeExtension(input.filename)}`;
+
+    await this.storage.putObject(storageKey, input.buffer, resolvedMimeType);
+
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const docRes = await client.query<DocumentRow>(
         `INSERT INTO documents (
-           user_id, filename, title, mime_type, size_bytes, domain, content_text, char_count, chunk_count
+           id, user_id, filename, title, mime_type, size_bytes, domain, content_text,
+           char_count, chunk_count, storage_backend, storage_key
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING *`,
         [
+          docId,
           userId,
           input.filename,
           title,
-          input.mimeType || 'application/octet-stream',
+          resolvedMimeType,
           input.buffer.length,
           domain,
           contentText,
           contentText.length,
           chunks.length,
+          this.storage.backend,
+          storageKey,
         ]
       );
       const doc = docRes.rows[0];
@@ -164,9 +250,10 @@ export class DocsService {
       }
 
       await client.query('COMMIT');
-      return toSummary(doc);
+      return this.toSummary(doc);
     } catch (err) {
       await client.query('ROLLBACK');
+      await this.storage.deleteObject(storageKey).catch(() => undefined);
       throw err;
     } finally {
       client.release();
@@ -176,13 +263,13 @@ export class DocsService {
   async listDocuments(userId: string): Promise<DocumentSummary[]> {
     const res = await this.pool.query<DocumentRow>(
       `SELECT id, user_id, filename, title, mime_type, size_bytes, domain, '' AS content_text,
-              char_count, chunk_count, created_at, updated_at
+              char_count, chunk_count, storage_backend, storage_key, created_at, updated_at
        FROM documents
        WHERE user_id = $1
        ORDER BY created_at DESC`,
       [userId]
     );
-    return res.rows.map(toSummary);
+    return res.rows.map((row) => this.toSummary(row));
   }
 
   async countDocuments(userId: string): Promise<number> {
@@ -200,16 +287,45 @@ export class DocsService {
     );
     const row = res.rows[0];
     if (!row) throw new DocNotFoundError('Document not found');
-    return toDetail(row);
+    return this.toDetail(row);
+  }
+
+  async getDocumentContent(
+    docId: string,
+    requireUserId?: string
+  ): Promise<{ body: Buffer; mimeType: string; filename: string }> {
+    const res = await this.pool.query<DocumentRow>(
+      'SELECT * FROM documents WHERE id = $1',
+      [docId]
+    );
+    const row = res.rows[0];
+    if (!row || (requireUserId && row.user_id !== requireUserId)) {
+      throw new DocNotFoundError('Document not found');
+    }
+    if (!row.storage_key) {
+      throw new DocNotFoundError('Original document file is not stored for this document');
+    }
+    const obj = await this.storage.getObject(row.storage_key);
+    return {
+      body: obj.body,
+      mimeType: row.mime_type || obj.contentType || 'application/octet-stream',
+      filename: row.filename,
+    };
   }
 
   async deleteDocument(userId: string, docId: string): Promise<void> {
-    const res = await this.pool.query(
-      'DELETE FROM documents WHERE id = $1 AND user_id = $2',
+    const res = await this.pool.query<{ storage_key: string | null }>(
+      `DELETE FROM documents
+       WHERE id = $1 AND user_id = $2
+       RETURNING storage_key`,
       [docId, userId]
     );
-    if ((res.rowCount ?? 0) === 0) {
+    const row = res.rows[0];
+    if (!row) {
       throw new DocNotFoundError('Document not found');
+    }
+    if (row.storage_key) {
+      await this.storage.deleteObject(row.storage_key).catch(() => undefined);
     }
   }
 

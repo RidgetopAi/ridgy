@@ -119,9 +119,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   const googleAuthService = new GoogleAuthService(pool, config);
   const calendarService = new CalendarService(googleAuthService);
   const gmailService = new GmailService(googleAuthService);
-  const docsService = new DocsService(pool, config, options.embedder);
-  const mandrelService = new MandrelBridgeService(config);
   const objectStorage = options.objectStorage ?? createObjectStorage(config);
+  const docsService = new DocsService(pool, config, options.embedder, objectStorage);
+  const mandrelService = new MandrelBridgeService(config);
   const attachmentsService = new AttachmentsService(
     pool,
     objectStorage,
