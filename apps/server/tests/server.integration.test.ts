@@ -211,6 +211,47 @@ test('End-to-end Slice 1 server: auth, threads, MRP SSE + inline report, save/pi
     assert.equal(sttRes.statusCode, 200);
     assert.ok(sttRes.json().text.length > 0);
     assert.ok(sttRes.json().model.includes('gemini-4-hydrogen'));
+
+    // 10. Thread renaming, whitespace rejection, and preserving custom titles on turn 1
+    const blankRenameRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/threads/${thread.id}`,
+      headers: authHeaders,
+      payload: { title: '   ' },
+    });
+    assert.equal(blankRenameRes.statusCode, 400);
+
+    const renameRes = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/threads/${thread.id}`,
+      headers: authHeaders,
+      payload: { title: '  Architecture Review  ', domain: 'work' },
+    });
+    assert.equal(renameRes.statusCode, 200);
+    assert.equal(renameRes.json().thread.title, 'Architecture Review');
+    assert.equal(renameRes.json().thread.domain, 'work');
+
+    const namedThreadRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/threads',
+      headers: authHeaders,
+      payload: { title: 'Day Job — Q4 Accounts', domain: 'work' },
+    });
+    assert.equal(namedThreadRes.statusCode, 201);
+    const namedThread = namedThreadRes.json().thread;
+    assert.equal(namedThread.title, 'Day Job — Q4 Accounts');
+
+    await ctx.app.inject({
+      method: 'POST',
+      url: `/api/threads/${namedThread.id}/messages`,
+      headers: authHeaders,
+      payload: { text: 'First message should not overwrite custom thread title' },
+    });
+    const threadsAfterNamed = (
+      await ctx.app.inject({ method: 'GET', url: '/api/threads', headers: authHeaders })
+    ).json().threads;
+    const reloadedNamed = threadsAfterNamed.find((t: { id: string }) => t.id === namedThread.id);
+    assert.equal(reloadedNamed.title, 'Day Job — Q4 Accounts');
   } finally {
     await ctx.close();
   }

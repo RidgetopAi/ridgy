@@ -8,12 +8,12 @@ import { ChatNotFoundError, type ChatService } from './chat.service.js';
 const domainSchema = z.enum(THREAD_DOMAINS as unknown as [ThreadDomain, ...ThreadDomain[]]);
 
 const createThreadSchema = z.object({
-  title: z.string().max(120).optional(),
+  title: z.string().trim().max(120).optional(),
   domain: domainSchema.optional(),
 });
 
 const updateThreadSchema = z.object({
-  title: z.string().min(1).max(120).optional(),
+  title: z.string().trim().min(1).max(120).optional(),
   domain: domainSchema.optional(),
   archived: z.boolean().optional(),
 });

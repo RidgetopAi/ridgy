@@ -1,33 +1,29 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   Bookmark,
   Brain,
+  Check,
   CheckSquare,
   FileText,
   LogOut,
   MessageSquare,
+  Pencil,
   Plus,
   Settings,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { THREAD_DOMAINS, type Thread, type ThreadDomain, type UserProfile } from '@ridgy/shared';
+import { THREAD_DOMAINS, type Thread, type UserProfile } from '@ridgy/shared';
 import { api } from '../../api/client';
 import { useUiStore } from '../../state/uiStore';
+import { THREAD_DOMAIN_COLORS } from '../chat/ThreadHeaderControls';
 
 interface SidebarProps {
   user: UserProfile;
 }
-
-const DOMAIN_COLORS: Record<ThreadDomain, string> = {
-  general: 'bg-slate-700 text-slate-200',
-  dev: 'bg-sky-500/20 text-sky-300',
-  work: 'bg-indigo-500/20 text-indigo-300',
-  personal: 'bg-emerald-500/20 text-emerald-300',
-  entertainment: 'bg-amber-500/20 text-amber-300',
-};
 
 export function Sidebar({ user }: SidebarProps) {
   const token = useUiStore((s) => s.token)!;
@@ -43,13 +39,22 @@ export function Sidebar({ user }: SidebarProps) {
   const setToken = useUiStore((s) => s.setToken);
   const queryClient = useQueryClient();
 
+  const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (editingThreadId) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [editingThreadId]);
+
   const threadsQuery = useQuery({
-    queryKey: ['threads', domainFilter],
-    queryFn: () =>
-      api.listThreads(token, {
-        archived: false,
-        domain: domainFilter === 'all' ? undefined : domainFilter,
-      }),
+    queryKey: ['threads'],
+    queryFn: () => api.listThreads(token, { archived: false }),
   });
 
   const createThreadMutation = useMutation({
@@ -60,6 +65,15 @@ export function Sidebar({ user }: SidebarProps) {
     onSuccess: ({ thread }) => {
       void queryClient.invalidateQueries({ queryKey: ['threads'] });
       setActiveThreadId(thread.id);
+    },
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ threadId, title }: { threadId: string; title: string }) =>
+      api.updateThread(token, threadId, { title }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['threads'] });
+      setEditingThreadId(null);
     },
   });
 
@@ -79,6 +93,33 @@ export function Sidebar({ user }: SidebarProps) {
     },
   });
 
+  function startRename(thread: Thread) {
+    setEditingThreadId(thread.id);
+    setEditingTitle(thread.title);
+  }
+
+  function cancelRename() {
+    setEditingThreadId(null);
+    setEditingTitle('');
+  }
+
+  function commitRename(thread: Thread, e?: FormEvent) {
+    e?.preventDefault();
+    const trimmed = editingTitle.trim();
+    if (!trimmed || trimmed === thread.title) {
+      cancelRename();
+      return;
+    }
+    renameMutation.mutate({ threadId: thread.id, title: trimmed });
+  }
+
+  function handleRenameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelRename();
+    }
+  }
+
   async function handleLogout() {
     try {
       await api.logout(token);
@@ -89,7 +130,11 @@ export function Sidebar({ user }: SidebarProps) {
     setToken(null);
   }
 
-  const threads = threadsQuery.data?.threads ?? [];
+  const allThreads = threadsQuery.data?.threads ?? [];
+  const threads =
+    domainFilter === 'all'
+      ? allThreads
+      : allThreads.filter((t) => t.domain === domainFilter);
 
   const content = (
     <div className="flex h-full w-72 flex-col border-r border-slate-800/90 bg-slate-950 safe-top safe-bottom">
@@ -215,48 +260,109 @@ export function Sidebar({ user }: SidebarProps) {
           <ul className="space-y-1">
             {threads.map((thread) => {
               const active = viewMode === 'chat' && activeThreadId === thread.id;
+              const isEditing = editingThreadId === thread.id;
               return (
                 <li key={thread.id} className="group relative">
-                  <button
-                    type="button"
-                    onClick={() => setActiveThreadId(thread.id)}
-                    className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
-                      active
-                        ? 'bg-slate-800/90 text-white'
-                        : 'text-slate-300 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                    <div className="min-w-0 flex-1 pr-10">
-                      <p className="truncate text-sm font-medium">{thread.title}</p>
-                      <span
-                        className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ${
-                          DOMAIN_COLORS[thread.domain]
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => commitRename(thread, e)}
+                      className="flex items-center gap-1 rounded-xl bg-slate-800/90 px-2.5 py-2"
+                    >
+                      <input
+                        ref={renameInputRef}
+                        type="text"
+                        value={editingTitle}
+                        maxLength={120}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        onKeyDown={handleRenameKeyDown}
+                        disabled={renameMutation.isPending}
+                        aria-label="Rename thread"
+                        className="min-w-0 flex-1 rounded-lg border border-sky-500/60 bg-slate-950 px-2 py-1 text-xs font-medium text-white focus:border-sky-400 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={renameMutation.isPending || !editingTitle.trim()}
+                        title="Save name"
+                        className="rounded-md p-1 text-sky-300 hover:bg-sky-500/20 disabled:opacity-40"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={cancelRename}
+                        disabled={renameMutation.isPending}
+                        title="Cancel"
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setActiveThreadId(thread.id)}
+                        onDoubleClick={() => startRename(thread)}
+                        className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
+                          active
+                            ? 'bg-slate-800/90 text-white'
+                            : 'text-slate-300 hover:bg-slate-900/80'
                         }`}
                       >
-                        {thread.domain}
-                      </span>
-                    </div>
-                  </button>
+                        <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                        <div className="min-w-0 flex-1 pr-16">
+                          <p className="truncate text-sm font-medium">{thread.title}</p>
+                          <span
+                            className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ${
+                              THREAD_DOMAIN_COLORS[thread.domain]
+                            }`}
+                          >
+                            {thread.domain}
+                          </span>
+                        </div>
+                      </button>
 
-                  <div className="absolute right-1.5 top-2 hidden items-center gap-0.5 group-hover:flex">
-                    <button
-                      type="button"
-                      onClick={() => archiveMutation.mutate(thread)}
-                      title="Archive thread"
-                      className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
-                    >
-                      <Archive className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteMutation.mutate(thread.id)}
-                      title="Delete thread"
-                      className="rounded-md p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                      <div
+                        className={`absolute right-1.5 top-2 items-center gap-0.5 ${
+                          active ? 'flex' : 'hidden group-hover:flex'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            startRename(thread);
+                          }}
+                          title="Rename thread"
+                          className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-sky-300"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            archiveMutation.mutate(thread);
+                          }}
+                          title="Archive thread"
+                          className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteMutation.mutate(thread.id);
+                          }}
+                          title="Delete thread"
+                          className="rounded-md p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </li>
               );
             })}

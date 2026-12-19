@@ -5,18 +5,27 @@ import {
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
+  type FormEvent,
   type KeyboardEvent,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Cpu, ImagePlus, Loader2, Send, Sparkles, Wrench, X } from 'lucide-react';
-import type { InlineReport, ModelTier, Mrp, MrpAttachment } from '@ridgy/shared';
+import { Check, Cpu, ImagePlus, Loader2, Send, Sparkles, Tag, Wrench, X } from 'lucide-react';
+import {
+  THREAD_DOMAINS,
+  type InlineReport,
+  type ModelTier,
+  type Mrp,
+  type MrpAttachment,
+  type ThreadDomain,
+} from '@ridgy/shared';
 import { api, streamChatMessage } from '../../api/client';
 import { useUiStore } from '../../state/uiStore';
 import { MrpCard } from './MrpCard';
 import { VoiceButton } from './VoiceButton';
 import { InlineReportCard } from '../reports/InlineReportCard';
+import { THREAD_DOMAIN_COLORS } from './ThreadHeaderControls';
 
 interface LiveTurnState {
   userText: string;
@@ -31,11 +40,14 @@ export function ChatView() {
   const token = useUiStore((s) => s.token)!;
   const activeThreadId = useUiStore((s) => s.activeThreadId);
   const setActiveThreadId = useUiStore((s) => s.setActiveThreadId);
+  const domainFilter = useUiStore((s) => s.domainFilter);
   const modelTier = useUiStore((s) => s.modelTier);
   const setModelTier = useUiStore((s) => s.setModelTier);
   const queryClient = useQueryClient();
 
   const [draft, setDraft] = useState('');
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickTitleSaved, setQuickTitleSaved] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<MrpAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -45,10 +57,43 @@ export function ChatView() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const threadsQuery = useQuery({
+    queryKey: ['threads'],
+    queryFn: () => api.listThreads(token, { archived: false }),
+  });
+
+  const activeThread =
+    activeThreadId && threadsQuery.data?.threads
+      ? threadsQuery.data.threads.find((t) => t.id === activeThreadId) ?? null
+      : null;
+
+  useEffect(() => {
+    setQuickTitle(
+      activeThread && activeThread.title !== 'New Thread' ? activeThread.title : ''
+    );
+    setQuickTitleSaved(false);
+  }, [activeThread?.id, activeThread?.title]);
+
   const mrpsQuery = useQuery({
     queryKey: ['mrps', activeThreadId],
     queryFn: () => api.listMrps(token, activeThreadId!),
     enabled: Boolean(activeThreadId),
+  });
+
+  const updateThreadMutation = useMutation({
+    mutationFn: ({
+      threadId,
+      title,
+      domain,
+    }: {
+      threadId: string;
+      title?: string;
+      domain?: ThreadDomain;
+    }) => api.updateThread(token, threadId, { title, domain }),
+    onSuccess: (_, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ['threads'] });
+      if (vars.title) setQuickTitleSaved(true);
+    },
   });
 
   const updateMrpMutation = useMutation({
@@ -61,6 +106,14 @@ export function ChatView() {
   });
 
   const mrps = mrpsQuery.data?.mrps ?? [];
+
+  function handleQuickTitleSave(e?: FormEvent) {
+    e?.preventDefault();
+    if (!activeThread) return;
+    const trimmed = quickTitle.trim();
+    if (!trimmed || trimmed === activeThread.title) return;
+    updateThreadMutation.mutate({ threadId: activeThread.id, title: trimmed });
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -145,15 +198,31 @@ export function ChatView() {
     setErrorMsg(null);
 
     let threadId = activeThreadId;
+    const trimmedQuickTitle = quickTitle.trim();
     if (!threadId) {
       try {
-        const { thread } = await api.createThread(token, { domain: 'general' });
+        const { thread } = await api.createThread(token, {
+          domain: domainFilter === 'all' ? 'general' : domainFilter,
+          ...(trimmedQuickTitle ? { title: trimmedQuickTitle } : {}),
+        });
         threadId = thread.id;
         setActiveThreadId(thread.id);
         void queryClient.invalidateQueries({ queryKey: ['threads'] });
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to create thread');
         return;
+      }
+    } else if (
+      activeThread &&
+      mrps.length === 0 &&
+      trimmedQuickTitle &&
+      trimmedQuickTitle !== activeThread.title
+    ) {
+      try {
+        await api.updateThread(token, threadId, { title: trimmedQuickTitle });
+        void queryClient.invalidateQueries({ queryKey: ['threads'] });
+      } catch {
+        // Non-blocking: still proceed with sending the message
       }
     }
 
@@ -244,6 +313,69 @@ export function ChatView() {
           ) : mrpsQuery.isLoading ? (
             <div className="flex items-center justify-center py-12 text-slate-400">
               <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : mrps.length === 0 && !streaming && activeThread ? (
+            <div className="flex flex-col items-center justify-center py-14 text-center">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400/20 to-indigo-500/20 text-sky-400 ring-1 ring-sky-500/30">
+                <Sparkles className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-semibold text-white">
+                {activeThread.title === 'New Thread' ? 'New Thread' : activeThread.title}
+              </h2>
+              <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-400">
+                Give this thread a name to keep work separated, or just start typing to auto-title
+                from your first message.
+              </p>
+
+              <div className="mt-5 w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 text-left">
+                <form onSubmit={handleQuickTitleSave} className="flex items-center gap-2">
+                  <Tag className="h-4 w-4 shrink-0 text-slate-500" />
+                  <input
+                    type="text"
+                    value={quickTitle}
+                    maxLength={120}
+                    onChange={(e) => {
+                      setQuickTitle(e.target.value);
+                      setQuickTitleSaved(false);
+                    }}
+                    placeholder="Thread name (e.g., Day Job — Q4 Accounts)"
+                    aria-label="Optional thread name"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={
+                      updateThreadMutation.isPending ||
+                      !quickTitle.trim() ||
+                      quickTitle.trim() === activeThread.title
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/30 disabled:opacity-40"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {quickTitleSaved ? 'Saved' : 'Save'}
+                  </button>
+                </form>
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11px] text-slate-500">Category:</span>
+                  {THREAD_DOMAINS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() =>
+                        updateThreadMutation.mutate({ threadId: activeThread.id, domain: d })
+                      }
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize transition ${
+                        activeThread.domain === d
+                          ? `${THREAD_DOMAIN_COLORS[d]} ring-1 ring-sky-400/60`
+                          : 'bg-slate-800/70 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             mrps.map((mrp: Mrp) => (
