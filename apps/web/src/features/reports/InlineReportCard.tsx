@@ -49,7 +49,7 @@ export function InlineReportCard({ report, defaultOpen = true }: InlineReportCar
             <ChevronRight className="h-4 w-4 shrink-0 text-sky-400" />
           )}
           <FileText className="h-4 w-4 shrink-0 text-sky-400" />
-          <span className="truncate text-sm font-semibold text-slate-100">{report.title}</span>
+          <span className="truncate text-base font-semibold text-slate-100">{report.title}</span>
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -81,7 +81,7 @@ export function InlineReportCard({ report, defaultOpen = true }: InlineReportCar
       </div>
 
       {open && (
-        <div className="ridgy-md max-h-[32rem] overflow-y-auto px-4 py-3.5 text-sm text-slate-200">
+        <div className="ridgy-md max-h-[32rem] overflow-y-auto px-4 py-3.5 text-base text-slate-200">
           <Markdown remarkPlugins={[remarkGfm]}>{report.markdown}</Markdown>
         </div>
       )}
@@ -141,7 +141,7 @@ export function FullscreenReportModal() {
         </div>
       </div>
 
-      <div className="ridgy-md mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-5 py-6 text-sm text-slate-200">
+      <div className="ridgy-md mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-5 py-6 text-base text-slate-200">
         <Markdown remarkPlugins={[remarkGfm]}>{report.markdown}</Markdown>
       </div>
     </div>

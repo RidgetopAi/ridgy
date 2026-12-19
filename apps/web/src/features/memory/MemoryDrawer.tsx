@@ -74,7 +74,7 @@ export function MemoryDrawer() {
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Injected Passive Briefing (~{briefingQuery.data?.tokenEstimate ?? 0} tokens)
                 </p>
-                <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-200">
+                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-200">
                   {briefingQuery.data?.text?.trim() ||
                     'No memories consolidated yet. Chat with Ridgy and AutoSleep will extract memories automatically after 15 minutes of inactivity (or trigger manual consolidation below).'}
                 </pre>

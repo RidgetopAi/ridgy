@@ -137,7 +137,7 @@ export function Sidebar({ user }: SidebarProps) {
       : allThreads.filter((t) => t.domain === domainFilter);
 
   const content = (
-    <div className="flex h-full w-72 flex-col border-r border-slate-800/90 bg-slate-950 safe-top safe-bottom">
+    <div className="flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-800/90 bg-slate-950 safe-top safe-bottom">
       {/* Brand + Close on mobile */}
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3.5">
         <div className="flex items-center gap-2.5">

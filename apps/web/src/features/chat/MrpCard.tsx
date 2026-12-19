@@ -58,7 +58,7 @@ export function MrpCard({
               {threadBadge}
             </button>
           )}
-          <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">{mrp.userText}</p>
+          <p className="whitespace-pre-wrap text-base font-medium leading-relaxed text-slate-100">{mrp.userText}</p>
 
           {mrp.attachments && mrp.attachments.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -125,7 +125,7 @@ export function MrpCard({
 
       {/* Assistant Response + Inline Reports */}
       <div className="px-4 py-3.5">
-        <div className="ridgy-md text-sm text-slate-200">
+        <div className="ridgy-md text-base text-slate-200">
           <Markdown remarkPlugins={[remarkGfm]}>{mrp.assistantText}</Markdown>
         </div>
 
@@ -162,7 +162,7 @@ export function MrpCard({
                   setNoteDraft(mrp.savedNote ?? '');
                   setEditingNote(true);
                 }}
-                className="flex items-center gap-1.5 text-xs text-amber-300/80 hover:text-amber-300"
+                className="flex items-center gap-1.5 text-sm text-amber-300/80 hover:text-amber-300"
               >
                 <StickyNote className="h-3.5 w-3.5" />
                 {mrp.savedNote ? mrp.savedNote : 'Add note…'}

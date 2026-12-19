@@ -15,10 +15,11 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  Type,
   XCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { useUiStore } from '../../state/uiStore';
+import { TEXT_SCALE_PX, useUiStore, type TextScale } from '../../state/uiStore';
 
 function StatusBadge({ ok, label }: { ok: boolean; label: string }) {
   return (
@@ -37,6 +38,8 @@ function StatusBadge({ ok, label }: { ok: boolean; label: string }) {
 
 export function SettingsView() {
   const token = useUiStore((s) => s.token)!;
+  const textScale = useUiStore((s) => s.textScale);
+  const setTextScale = useUiStore((s) => s.setTextScale);
   const queryClient = useQueryClient();
   const [labelDraft, setLabelDraft] = useState('');
   const [connectError, setConnectError] = useState<string | null>(null);
@@ -157,6 +160,51 @@ export function SettingsView() {
             {oauthError || connectError}
           </div>
         )}
+
+        {/* 0. Display & Text Size (per-device) */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Type className="h-4 w-4 text-sky-400" />
+              <h3 className="text-sm font-semibold text-white">Display & Text Size</h3>
+            </div>
+            <span className="text-[11px] text-slate-400">Saved per device</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { key: 'normal', label: 'Normal', hint: `${TEXT_SCALE_PX.normal}px` },
+                { key: 'large', label: 'Large', hint: `${TEXT_SCALE_PX.large}px` },
+                { key: 'xl', label: 'XL', hint: `${TEXT_SCALE_PX.xl}px` },
+              ] as Array<{ key: TextScale; label: string; hint: string }>
+            ).map((opt) => {
+              const active = textScale === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setTextScale(opt.key)}
+                  className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition ${
+                    active
+                      ? 'border-sky-400/70 bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/40'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{opt.label}</span>
+                  <span className="mt-0.5 text-[11px] text-slate-400">{opt.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3.5 py-2.5">
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Preview</p>
+            <p className="mt-1 text-base leading-relaxed text-slate-200">
+              Ridgy chat replies, prompts, and reports will display at this size on this device.
+            </p>
+          </div>
+        </section>
 
         {/* 1. Safety & Agent Controls */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">

@@ -23,19 +23,19 @@
   word-break: break-word;
 }
 .ridgy-md h1 {
-  font-size: 1.25rem;
+  font-size: 1.4em;
   font-weight: 700;
   margin: 0.75rem 0 0.5rem;
   color: #f8fafc;
 }
 .ridgy-md h2 {
-  font-size: 1.1rem;
+  font-size: 1.22em;
   font-weight: 600;
   margin: 0.75rem 0 0.4rem;
   color: #f1f5f9;
 }
 .ridgy-md h3 {
-  font-size: 1rem;
+  font-size: 1.1em;
   font-weight: 600;
   margin: 0.6rem 0 0.3rem;
   color: #e2e8f0;
@@ -86,7 +86,7 @@
   width: 100%;
   border-collapse: collapse;
   margin: 0.6rem 0;
-  font-size: 0.875rem;
+  font-size: 0.9375em;
 }
 .ridgy-md th,
 .ridgy-md td {

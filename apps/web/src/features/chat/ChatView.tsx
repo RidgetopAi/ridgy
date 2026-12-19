@@ -393,7 +393,7 @@ export function ChatView() {
             <article className="rounded-2xl border border-sky-500/40 bg-slate-900/70">
               <div className="flex items-start justify-between gap-3 border-b border-slate-800/60 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="whitespace-pre-wrap text-sm font-medium text-slate-100">
+                  <p className="whitespace-pre-wrap text-base font-medium leading-relaxed text-slate-100">
                     {streaming.userText}
                   </p>
                   {streaming.attachments.length > 0 && (
@@ -430,11 +430,11 @@ export function ChatView() {
                 )}
 
                 {streaming.assistantText ? (
-                  <div className="ridgy-md text-sm text-slate-200">
+                  <div className="ridgy-md text-base text-slate-200">
                     <Markdown remarkPlugins={[remarkGfm]}>{streaming.assistantText}</Markdown>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">Thinking…</p>
+                  <p className="text-sm text-slate-400">Thinking…</p>
                 )}
 
                 {streaming.reports.map((report) => (
@@ -575,7 +575,7 @@ export function ChatView() {
                     ? 'Ask Ridgy (Gemini Neon deep reasoning)…'
                     : 'Message Ridgy…'
               }
-              className="max-h-[220px] min-h-[3.25rem] flex-1 resize-none overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm leading-relaxed text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50 sm:min-h-[4.25rem]"
+              className="max-h-[220px] min-h-[3.25rem] flex-1 resize-none overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-base leading-relaxed text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none disabled:opacity-50 sm:min-h-[4.25rem]"
             />
 
             <button
