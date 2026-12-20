@@ -165,6 +165,7 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
       gmailService: ctx.gmailService,
       docsService: ctx.docsService,
       mandrelService: ctx.mandrelService,
+      plannerService: ctx.plannerService,
     };
     const toolCtx = {
       userId: user.id,

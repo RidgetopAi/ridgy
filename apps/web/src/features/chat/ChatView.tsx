@@ -278,6 +278,8 @@ export function ChatView() {
         queryClient.invalidateQueries({ queryKey: ['mrps', threadId] }),
         queryClient.invalidateQueries({ queryKey: ['threads'] }),
         queryClient.invalidateQueries({ queryKey: ['todos'] }),
+        queryClient.invalidateQueries({ queryKey: ['planner-blocks'] }),
+        queryClient.invalidateQueries({ queryKey: ['planner-accounts'] }),
       ]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to send message');

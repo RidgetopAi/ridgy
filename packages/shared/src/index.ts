@@ -320,3 +320,274 @@ export interface DocumentSearchHit {
   content: string;
   score: number;
 }
+
+// === Territory Planner & Daily Scheduling Standard ===
+
+export type PlannerSlotKey =
+  | 'pop_in_1'
+  | 'prep_1'
+  | 'meeting_1'
+  | 'lunch_admin'
+  | 'pop_in_2'
+  | 'prep_2'
+  | 'meeting_2'
+  | 'follow_through';
+
+export interface PlannerSlotDefinition {
+  key: PlannerSlotKey;
+  label: string;
+  shortLabel: string;
+  timeLabel: string;
+  defaultStartTime: string; // HH:MM (24h)
+  defaultEndTime: string; // HH:MM (24h)
+  kind: 'pop_in' | 'meeting' | 'buffer';
+  requiresContactPrior: boolean;
+  standardPurpose: string;
+  quickPurposeChips: string[];
+}
+
+export const PLANNER_SLOTS: readonly PlannerSlotDefinition[] = [
+  {
+    key: 'pop_in_1',
+    label: 'Pop-in #1 — ALWAYS CONTACT PRIOR',
+    shortLabel: 'Pop-in #1',
+    timeLabel: '8:00–8:45 AM',
+    defaultStartTime: '08:00',
+    defaultEndTime: '08:45',
+    kind: 'pop_in',
+    requiresContactPrior: true,
+    standardPurpose:
+      'Purposeful early visit: thank dealer/RSA for an order, ask for sundries, and identify immediate opportunities. Inspect displays and pricing, display maintenance, pull drops, pricing checks, or scheduling a future meeting.',
+    quickPurposeChips: [
+      'Thank for order',
+      'Ask for sundries',
+      'Inspect displays & pricing',
+      'Display maintenance / pull drops',
+      'Schedule future meeting',
+    ],
+  },
+  {
+    key: 'prep_1',
+    label: 'Travel / preparation',
+    shortLabel: 'Travel / Prep',
+    timeLabel: '8:45–10:00 AM',
+    defaultStartTime: '08:45',
+    defaultEndTime: '10:00',
+    kind: 'buffer',
+    requiresContactPrior: false,
+    standardPurpose:
+      'Travel, review account data and meeting objectives, and handle essential communications.',
+    quickPurposeChips: ['Review account data', 'Prep meeting objectives', 'Return calls / emails'],
+  },
+  {
+    key: 'meeting_1',
+    label: 'Scheduled Meeting #1',
+    shortLabel: 'Meeting #1',
+    timeLabel: '10:00 AM–12:00 PM',
+    defaultStartTime: '10:00',
+    defaultEndTime: '12:00',
+    kind: 'meeting',
+    requiresContactPrior: false,
+    standardPurpose:
+      'Protected two-hour meeting (7 FUNDAMENTALS): PK training, RSA demonstration, business review, and growth commitments. Review sales, growth opportunities, pricing, promotions, displays, training, and next steps.',
+    quickPurposeChips: [
+      'PK training',
+      'RSA demonstration',
+      'Business review & growth commitments',
+      'Pricing & promotions review',
+      'Display maintenance / pull drops',
+      'Sundries opportunities',
+    ],
+  },
+  {
+    key: 'lunch_admin',
+    label: 'Travel / lunch / administration',
+    shortLabel: 'Lunch / Admin',
+    timeLabel: '12:00–1:00 PM',
+    defaultStartTime: '12:00',
+    defaultEndTime: '13:00',
+    kind: 'buffer',
+    requiresContactPrior: false,
+    standardPurpose:
+      'Travel, lunch, required paperwork, CRM notes & ACTIVITIES, and preparation for the next stop.',
+    quickPurposeChips: ['CRM notes & ACTIVITIES', 'Required paperwork', 'Prep afternoon stop'],
+  },
+  {
+    key: 'pop_in_2',
+    label: 'Pop-in #2 — ALWAYS CONTACT PRIOR',
+    shortLabel: 'Pop-in #2',
+    timeLabel: '1:00–1:45 PM',
+    defaultStartTime: '13:00',
+    defaultEndTime: '13:45',
+    kind: 'pop_in',
+    requiresContactPrior: true,
+    standardPurpose:
+      'Purposeful visit: thank dealer/RSA for an order, ask for sundries, and identify immediate opportunities. Inspect displays and pricing, display maintenance, pull drops, pricing checks, or scheduling a future meeting.',
+    quickPurposeChips: [
+      'Thank for order',
+      'Ask for sundries',
+      'Inspect displays & pricing',
+      'Display maintenance / pull drops',
+      'Schedule future meeting',
+    ],
+  },
+  {
+    key: 'prep_2',
+    label: 'Travel / preparation',
+    shortLabel: 'Travel / Prep',
+    timeLabel: '1:45–2:30 PM',
+    defaultStartTime: '13:45',
+    defaultEndTime: '14:30',
+    kind: 'buffer',
+    requiresContactPrior: false,
+    standardPurpose:
+      'Travel to next account and prepare product information, samples, and meeting objectives. Required paperwork, CRM notes & ACTIVITIES, and preparation for the next stop.',
+    quickPurposeChips: ['Prep samples & product info', 'CRM notes & ACTIVITIES', 'Review objectives'],
+  },
+  {
+    key: 'meeting_2',
+    label: 'Scheduled Meeting #2',
+    shortLabel: 'Meeting #2',
+    timeLabel: '2:30–4:30 PM',
+    defaultStartTime: '14:30',
+    defaultEndTime: '16:30',
+    kind: 'meeting',
+    requiresContactPrior: false,
+    standardPurpose:
+      'Protected two-hour meeting (7 FUNDAMENTALS): PK training, RSA demonstration, business review, and growth commitments. Review sales, growth opportunities, pricing, promotions, displays, training, and next steps.',
+    quickPurposeChips: [
+      'PK training',
+      'RSA demonstration',
+      'Business review & growth commitments',
+      'Pricing & promotions review',
+      'Display maintenance / pull drops',
+      'Sundries opportunities',
+    ],
+  },
+  {
+    key: 'follow_through',
+    label: 'Follow-through / next-day preparation',
+    shortLabel: 'Follow-through',
+    timeLabel: '4:30 PM onward',
+    defaultStartTime: '16:30',
+    defaultEndTime: '17:30',
+    kind: 'buffer',
+    requiresContactPrior: false,
+    standardPurpose: 'Finish paperwork, CRM Notes and ACTIVITIES notes before leaving parking lot.',
+    quickPurposeChips: [
+      'Finish CRM & ACTIVITIES notes',
+      'Contact tomorrow pop-ins',
+      'Prep tomorrow samples',
+    ],
+  },
+] as const;
+
+export const PLANNER_SLOT_KEYS: readonly PlannerSlotKey[] = PLANNER_SLOTS.map((s) => s.key);
+
+export interface AccountItem {
+  id: string;
+  userId: string;
+  accountCode: string;
+  name: string;
+  dbaName: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  phone: string | null;
+  contactName: string | null;
+  creditLine: number | null;
+  notes: string | null;
+  sourceDocumentId: string | null;
+  lastVisitedAt: string | null;
+  lastScheduledDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAccountRequest {
+  accountCode?: string;
+  name: string;
+  dbaName?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+  phone?: string | null;
+  contactName?: string | null;
+  creditLine?: number | null;
+  notes?: string | null;
+}
+
+export interface PlannerBlockItem {
+  id: string;
+  userId: string;
+  planDate: string; // YYYY-MM-DD
+  slotKey: PlannerSlotKey;
+  accountId: string | null;
+  title: string;
+  customStartTime: string | null;
+  customEndTime: string | null;
+  purpose: string | null;
+  outcomeNotes: string | null;
+  contactedPrior: boolean;
+  completed: boolean;
+  completedAt: string | null;
+  googleEventId: string | null;
+  googleEventLink: string | null;
+  googleAccountEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
+  account: {
+    id: string;
+    accountCode: string;
+    name: string;
+    dbaName: string | null;
+    address: string | null;
+    city: string | null;
+    state: string | null;
+    zip: string | null;
+    phone: string | null;
+    contactName: string | null;
+    creditLine: number | null;
+  } | null;
+}
+
+export interface UpsertPlannerBlockRequest {
+  planDate: string; // YYYY-MM-DD
+  slotKey: PlannerSlotKey;
+  accountId?: string | null;
+  title?: string;
+  customStartTime?: string | null;
+  customEndTime?: string | null;
+  purpose?: string | null;
+  outcomeNotes?: string | null;
+  contactedPrior?: boolean;
+  completed?: boolean;
+  syncToCalendar?: boolean;
+}
+
+export interface UpdatePlannerBlockRequest {
+  accountId?: string | null;
+  title?: string;
+  customStartTime?: string | null;
+  customEndTime?: string | null;
+  purpose?: string | null;
+  outcomeNotes?: string | null;
+  contactedPrior?: boolean;
+  completed?: boolean;
+  syncToCalendar?: boolean;
+}
+
+export interface MovePlannerBlockRequest {
+  planDate: string;
+  slotKey: PlannerSlotKey;
+}
+
+export interface SyncAccountsResponse {
+  documentId: string;
+  documentTitle: string;
+  parsedCount: number;
+  upsertedCount: number;
+  accounts: AccountItem[];
+}

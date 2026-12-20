@@ -1,12 +1,20 @@
 import crypto from 'node:crypto';
 import { Type, type FunctionDeclaration } from '@google/genai';
-import type { InlineReport, ModelTier, ThreadDomain, TodoPriority, WebSearchResult } from '@ridgy/shared';
+import type {
+  InlineReport,
+  ModelTier,
+  PlannerSlotKey,
+  ThreadDomain,
+  TodoPriority,
+  WebSearchResult,
+} from '@ridgy/shared';
 import type { MemoryService } from '../modules/memory/memory.service.js';
 import type { TodosService } from '../modules/todos/todos.service.js';
 import type { CalendarService } from '../modules/google/calendar.service.js';
 import type { GmailService } from '../modules/google/gmail.service.js';
 import type { DocsService } from '../modules/docs/docs.service.js';
 import type { MandrelBridgeService } from '../modules/mandrel/mandrel.service.js';
+import type { PlannerService } from '../modules/planner/planner.service.js';
 
 export interface ToolServices {
   memoryService: MemoryService;
@@ -15,6 +23,7 @@ export interface ToolServices {
   gmailService: GmailService;
   docsService: DocsService;
   mandrelService: MandrelBridgeService;
+  plannerService: PlannerService;
 }
 
 export interface ToolExecutionContext {
@@ -354,6 +363,148 @@ export function buildAgentToolDeclarations(
     );
   }
 
+  // Territory Planner & Daily Scheduling Standard tools
+  tools.push(
+    {
+      name: 'planner_list_accounts',
+      description:
+        'Search or list accounts from the user Master Account List (with city, contact, phone, credit line, and last visited/scheduled date). Great for picking nearby pop-ins or finding overdue accounts.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          search: {
+            type: Type.STRING,
+            description: 'Optional filter by account name, DBA/T/A, account code, city, or contact.',
+          },
+          city: {
+            type: Type.STRING,
+            description: 'Optional exact city name filter (e.g., "Roanoke", "Lynchburg", "Charlottesville").',
+          },
+          sort: {
+            type: Type.STRING,
+            description: 'Sort order: "name" (default), "credit", or "least_visited".',
+          },
+          limit: {
+            type: Type.NUMBER,
+            description: 'Max accounts to return (default 25).',
+          },
+        },
+      },
+    },
+    {
+      name: 'planner_get_schedule',
+      description:
+        'Read the user Daily Scheduling Standard planner blocks for a date range (YYYY-MM-DD to YYYY-MM-DD). Slots: pop_in_1 (8:00-8:45 AM), prep_1 (8:45-10:00 AM), meeting_1 (10:00 AM-12:00 PM), lunch_admin (12:00-1:00 PM), pop_in_2 (1:00-1:45 PM), prep_2 (1:45-2:30 PM), meeting_2 (2:30-4:30 PM), follow_through (4:30 PM+).',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          start_date: {
+            type: Type.STRING,
+            description: 'Start date YYYY-MM-DD (inclusive).',
+          },
+          end_date: {
+            type: Type.STRING,
+            description: 'End date YYYY-MM-DD (inclusive). Defaults to start_date if omitted.',
+          },
+        },
+        required: ['start_date'],
+      },
+    },
+    {
+      name: 'planner_set_block',
+      description:
+        'Schedule or update a block in the Daily Scheduling Standard planner. Can attach an account from Master Account List (via account_query or account_id) or a freeform title, set Purpose notes, Outcome/CRM notes, Contacted Prior flag, Completed status, custom time override, and optionally sync to Google Calendar.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          plan_date: {
+            type: Type.STRING,
+            description: 'Target date in YYYY-MM-DD format.',
+          },
+          slot_key: {
+            type: Type.STRING,
+            description:
+              'One of: pop_in_1 (8:00-8:45 AM), prep_1, meeting_1 (10:00 AM-12:00 PM), lunch_admin, pop_in_2 (1:00-1:45 PM), prep_2, meeting_2 (2:30-4:30 PM), follow_through.',
+          },
+          account_query: {
+            type: Type.STRING,
+            description:
+              'Account name, DBA, or code to look up and link from Master Account List (e.g., "Central VA Flooring", "CARP411ROA").',
+          },
+          account_id: {
+            type: Type.STRING,
+            description: 'Optional exact Account UUID if already known from planner_list_accounts.',
+          },
+          title: {
+            type: Type.STRING,
+            description: 'Optional custom or freeform title (auto-filled from linked account if omitted).',
+          },
+          purpose: {
+            type: Type.STRING,
+            description: 'Visit purpose / agenda notes (e.g., "PK training, review LVP displays, ask for sundries").',
+          },
+          outcome_notes: {
+            type: Type.STRING,
+            description: 'Optional post-visit CRM / ACTIVITIES notes.',
+          },
+          custom_start_time: {
+            type: Type.STRING,
+            description: 'Optional custom start time override (e.g., "10:30" or "11:00 AM").',
+          },
+          custom_end_time: {
+            type: Type.STRING,
+            description: 'Optional custom end time override (e.g., "12:30" or "1:00 PM").',
+          },
+          contacted_prior: {
+            type: Type.BOOLEAN,
+            description: 'Whether the dealer was contacted prior (important for Pop-in #1 / Pop-in #2).',
+          },
+          completed: {
+            type: Type.BOOLEAN,
+            description: 'Mark visit/block as completed.',
+          },
+          sync_to_calendar: {
+            type: Type.BOOLEAN,
+            description: 'If true, also create/update the corresponding Google Calendar event.',
+          },
+        },
+        required: ['plan_date', 'slot_key'],
+      },
+    },
+    {
+      name: 'planner_clear_block',
+      description: 'Clear/remove a scheduled block from a specific date and slot_key.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          plan_date: {
+            type: Type.STRING,
+            description: 'Date in YYYY-MM-DD format.',
+          },
+          slot_key: {
+            type: Type.STRING,
+            description: 'Slot key to clear (pop_in_1, meeting_1, pop_in_2, meeting_2, etc.).',
+          },
+        },
+        required: ['plan_date', 'slot_key'],
+      },
+    },
+    {
+      name: 'planner_sync_accounts',
+      description:
+        'Parse and sync the Master Account List document from Ridgy Docs into the structured Planner Accounts table.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          document_id: {
+            type: Type.STRING,
+            description: 'Optional specific document UUID. Auto-detects Master_Account_List if omitted.',
+          },
+        },
+      },
+    }
+  );
+
   // Architecture hook: Hydrogen can autonomously escalate hard reasoning to Neon
   if (modelTier === 'hydrogen') {
     tools.push({
@@ -387,6 +538,7 @@ export async function executeAgentTool(
     gmailService,
     docsService,
     mandrelService,
+    plannerService,
   } = services;
 
   switch (name) {
@@ -720,6 +872,112 @@ export async function executeAgentTool(
         return { ok: true, output };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Mandrel store failed' };
+      }
+    }
+
+    case 'planner_list_accounts': {
+      try {
+        const sort =
+          args.sort === 'credit' || args.sort === 'least_visited' ? args.sort : 'name';
+        const accounts = await plannerService.listAccounts(ctx.userId, {
+          search: typeof args.search === 'string' ? args.search : undefined,
+          city: typeof args.city === 'string' ? args.city : undefined,
+          sort,
+          limit: typeof args.limit === 'number' ? args.limit : 25,
+        });
+        return { ok: true, count: accounts.length, accounts };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to list accounts' };
+      }
+    }
+
+    case 'planner_get_schedule': {
+      const startDate = String(args.start_date ?? '').trim();
+      const endDate = String(args.end_date ?? startDate).trim();
+      if (!startDate) return { ok: false, error: 'start_date (YYYY-MM-DD) is required' };
+      try {
+        const blocks = await plannerService.listBlocks(ctx.userId, { startDate, endDate });
+        return { ok: true, startDate, endDate, count: blocks.length, blocks };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to get schedule' };
+      }
+    }
+
+    case 'planner_set_block': {
+      const planDate = String(args.plan_date ?? '').trim();
+      const slotKey = String(args.slot_key ?? '').trim() as PlannerSlotKey;
+      if (!planDate || !slotKey) {
+        return { ok: false, error: 'plan_date and slot_key are required' };
+      }
+      try {
+        let accountId: string | null | undefined =
+          typeof args.account_id === 'string' && args.account_id.trim()
+            ? args.account_id.trim()
+            : undefined;
+        let matchedAccountName: string | undefined;
+
+        if (!accountId && typeof args.account_query === 'string' && args.account_query.trim()) {
+          const found = await plannerService.findAccountByQuery(ctx.userId, args.account_query);
+          if (found) {
+            accountId = found.id;
+            matchedAccountName = found.dbaName || found.name;
+          }
+        }
+
+        const block = await plannerService.upsertBlock(ctx.userId, {
+          planDate,
+          slotKey,
+          accountId,
+          title:
+            typeof args.title === 'string' && args.title.trim()
+              ? args.title.trim()
+              : matchedAccountName ?? (typeof args.account_query === 'string' ? args.account_query.trim() : undefined),
+          purpose: typeof args.purpose === 'string' ? args.purpose : undefined,
+          outcomeNotes: typeof args.outcome_notes === 'string' ? args.outcome_notes : undefined,
+          customStartTime:
+            typeof args.custom_start_time === 'string' ? args.custom_start_time : undefined,
+          customEndTime:
+            typeof args.custom_end_time === 'string' ? args.custom_end_time : undefined,
+          contactedPrior:
+            typeof args.contacted_prior === 'boolean' ? args.contacted_prior : undefined,
+          completed: typeof args.completed === 'boolean' ? args.completed : undefined,
+          syncToCalendar:
+            typeof args.sync_to_calendar === 'boolean' ? args.sync_to_calendar : undefined,
+        });
+        return { ok: true, block };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to update planner block' };
+      }
+    }
+
+    case 'planner_clear_block': {
+      const planDate = String(args.plan_date ?? '').trim();
+      const slotKey = String(args.slot_key ?? '').trim() as PlannerSlotKey;
+      if (!planDate || !slotKey) {
+        return { ok: false, error: 'plan_date and slot_key are required' };
+      }
+      try {
+        const cleared = await plannerService.clearSlot(ctx.userId, planDate, slotKey);
+        return { ok: true, cleared, planDate, slotKey };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to clear planner block' };
+      }
+    }
+
+    case 'planner_sync_accounts': {
+      try {
+        const result = await plannerService.syncAccountsFromDocument(
+          ctx.userId,
+          typeof args.document_id === 'string' ? args.document_id : undefined
+        );
+        return {
+          ok: true,
+          documentTitle: result.documentTitle,
+          parsedCount: result.parsedCount,
+          upsertedCount: result.upsertedCount,
+        };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Account sync failed' };
       }
     }
 

@@ -35,6 +35,8 @@ import { registerMandrelRoutes } from './modules/mandrel/mandrel.routes.js';
 import { createObjectStorage, type ObjectStorage } from './modules/attachments/storage.js';
 import { AttachmentsService } from './modules/attachments/attachments.service.js';
 import { registerAttachmentsRoutes } from './modules/attachments/attachments.routes.js';
+import { PlannerService } from './modules/planner/planner.service.js';
+import { registerPlannerRoutes } from './modules/planner/planner.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +67,7 @@ export interface RidgyAppContext {
   docsService: DocsService;
   mandrelService: MandrelBridgeService;
   attachmentsService: AttachmentsService;
+  plannerService: PlannerService;
   settingsService: SettingsService;
   chatService: ChatService;
   voiceService: VoiceService;
@@ -136,6 +139,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     mandrelService,
     attachmentsService
   );
+  const plannerService = new PlannerService(
+    pool,
+    calendarService,
+    pushService,
+    settingsService
+  );
+  if (options.autoScheduleReminders !== false) {
+    plannerService.startPopInReminderScheduler(Math.max(config.reminderPollMs, 60_000));
+  }
 
   const agentClient =
     options.agentClient ??
@@ -148,6 +160,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
         gmailService,
         docsService,
         mandrelService,
+        plannerService,
       },
       settingsService
     );
@@ -182,6 +195,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
   registerDocsRoutes(app, authService, docsService);
   registerMandrelRoutes(app, authService, mandrelService);
   registerAttachmentsRoutes(app, authService, attachmentsService);
+  registerPlannerRoutes(app, authService, plannerService);
   registerChatRoutes(app, authService, chatService);
   registerVoiceRoutes(app, authService, voiceService);
 
@@ -210,6 +224,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
 
   const close = async () => {
     todosService.stopReminderScheduler();
+    plannerService.stopPopInReminderScheduler();
     await app.close();
     await memoryService.close();
     if (ownsPool) {
@@ -231,6 +246,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
     docsService,
     mandrelService,
     attachmentsService,
+    plannerService,
     settingsService,
     chatService,
     voiceService,

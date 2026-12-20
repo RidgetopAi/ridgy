@@ -101,6 +101,7 @@ test('Slice 3 integration: Settings inventory, draft-only gmail_send guard, mult
         gmailService: ctx.gmailService,
         docsService: ctx.docsService,
         mandrelService: ctx.mandrelService,
+        plannerService: ctx.plannerService,
       },
       {
         userId: user.id,

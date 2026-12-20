@@ -1,7 +1,9 @@
 import type {
+  AccountItem,
   AuthSessionResponse,
   CalendarEventItem,
   ChatStreamEvent,
+  CreateAccountRequest,
   CreateThreadRequest,
   CreateTodoRequest,
   DocumentDetail,
@@ -11,10 +13,13 @@ import type {
   GoogleAccountSummary,
   MemoryBriefingResponse,
   ModelTier,
+  MovePlannerBlockRequest,
   Mrp,
   MrpAttachment,
+  PlannerBlockItem,
   PushConfigResponse,
   PushSubscriptionPayload,
+  SyncAccountsResponse,
   SystemConfigStatus,
   Thread,
   ThreadDomain,
@@ -22,9 +27,11 @@ import type {
   TodoStatus,
   TranscribeResponse,
   UpdateMrpRequest,
+  UpdatePlannerBlockRequest,
   UpdateThreadRequest,
   UpdateTodoRequest,
   UpdateUserSettingsRequest,
+  UpsertPlannerBlockRequest,
   UserProfile,
 } from '@ridgy/shared';
 
@@ -254,6 +261,69 @@ export const api = {
 
   deleteAttachment: (token: string, attachmentId: string) =>
     apiFetch<void>(`/api/attachments/${attachmentId}`, token, { method: 'DELETE' }),
+
+  // Territory Planner & Daily Scheduling Standard
+  listPlannerAccounts: (
+    token: string,
+    opts?: { search?: string; city?: string; sort?: 'name' | 'credit' | 'least_visited' }
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.search) params.set('search', opts.search);
+    if (opts?.city) params.set('city', opts.city);
+    if (opts?.sort) params.set('sort', opts.sort);
+    const qs = params.toString();
+    return apiFetch<{ accounts: AccountItem[] }>(
+      `/api/planner/accounts${qs ? `?${qs}` : ''}`,
+      token
+    );
+  },
+
+  createPlannerAccount: (token: string, body: CreateAccountRequest) =>
+    apiFetch<{ account: AccountItem }>('/api/planner/accounts', token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  deletePlannerAccount: (token: string, accountId: string) =>
+    apiFetch<void>(`/api/planner/accounts/${accountId}`, token, { method: 'DELETE' }),
+
+  syncPlannerAccounts: (token: string, documentId?: string) =>
+    apiFetch<SyncAccountsResponse>('/api/planner/accounts/sync', token, {
+      method: 'POST',
+      body: JSON.stringify(documentId ? { documentId } : {}),
+    }),
+
+  listPlannerBlocks: (token: string, startDate: string, endDate: string) =>
+    apiFetch<{ blocks: PlannerBlockItem[] }>(
+      `/api/planner/blocks?start=${encodeURIComponent(startDate)}&end=${encodeURIComponent(endDate)}`,
+      token
+    ),
+
+  upsertPlannerBlock: (token: string, body: UpsertPlannerBlockRequest) =>
+    apiFetch<{ block: PlannerBlockItem }>('/api/planner/blocks', token, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  updatePlannerBlock: (token: string, blockId: string, body: UpdatePlannerBlockRequest) =>
+    apiFetch<{ block: PlannerBlockItem }>(`/api/planner/blocks/${blockId}`, token, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  movePlannerBlock: (token: string, blockId: string, body: MovePlannerBlockRequest) =>
+    apiFetch<{ block: PlannerBlockItem }>(`/api/planner/blocks/${blockId}/move`, token, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  syncPlannerBlockCalendar: (token: string, blockId: string) =>
+    apiFetch<{ block: PlannerBlockItem }>(`/api/planner/blocks/${blockId}/sync-calendar`, token, {
+      method: 'POST',
+    }),
+
+  deletePlannerBlock: (token: string, blockId: string) =>
+    apiFetch<void>(`/api/planner/blocks/${blockId}`, token, { method: 'DELETE' }),
 };
 
 export async function streamChatMessage(

@@ -4,6 +4,7 @@ import {
   Archive,
   Bookmark,
   Brain,
+  CalendarRange,
   Check,
   CheckSquare,
   FileText,
@@ -165,6 +166,19 @@ export function Sidebar({ user }: SidebarProps) {
         >
           <Plus className="h-4 w-4" />
           New Thread
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setViewMode(viewMode === 'planner' ? 'chat' : 'planner')}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl border py-2 text-xs font-semibold transition ${
+            viewMode === 'planner'
+              ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+              : 'border-slate-800 bg-slate-900/70 text-slate-200 hover:border-sky-500/40 hover:bg-slate-800'
+          }`}
+        >
+          <CalendarRange className="h-4 w-4 text-sky-400" />
+          Planner
         </button>
 
         <div className="grid grid-cols-2 gap-1.5">

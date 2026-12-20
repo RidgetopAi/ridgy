@@ -111,6 +111,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
       gmailService: ctx.gmailService,
       docsService: ctx.docsService,
       mandrelService: ctx.mandrelService,
+      plannerService: ctx.plannerService,
     };
     const toolCtx = {
       userId: user.id,

@@ -10,6 +10,7 @@ import { ThreadHeaderControls } from './features/chat/ThreadHeaderControls';
 import { SavedMrpsView } from './features/chat/SavedMrpsView';
 import { TodosView } from './features/todos/TodosView';
 import { DocsView } from './features/docs/DocsView';
+import { PlannerView } from './features/planner/PlannerView';
 import { SettingsView } from './features/settings/SettingsView';
 import { MemoryDrawer } from './features/memory/MemoryDrawer';
 import { FullscreenReportModal } from './features/reports/InlineReportCard';
@@ -25,8 +26,11 @@ export function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'settings') {
+    const view = params.get('view');
+    if (view === 'settings') {
       setViewMode('settings');
+    } else if (view === 'planner') {
+      setViewMode('planner');
     }
   }, [setViewMode]);
 
@@ -91,15 +95,17 @@ export function App() {
                 <ThreadHeaderControls thread={activeThread} />
               ) : (
                 <h1 className="truncate text-sm font-semibold text-white">
-                  {viewMode === 'saved'
-                    ? 'Saved MRPs'
-                    : viewMode === 'todos'
-                      ? 'Todos & Reminders'
-                      : viewMode === 'docs'
-                        ? 'Docs & Files'
-                        : viewMode === 'settings'
-                          ? 'Settings & Connections'
-                          : 'Ridgy'}
+                  {viewMode === 'planner'
+                    ? 'Planner'
+                    : viewMode === 'saved'
+                      ? 'Saved MRPs'
+                      : viewMode === 'todos'
+                        ? 'Todos & Reminders'
+                        : viewMode === 'docs'
+                          ? 'Docs & Files'
+                          : viewMode === 'settings'
+                            ? 'Settings & Connections'
+                            : 'Ridgy'}
                 </h1>
               )}
             </div>
@@ -114,7 +120,9 @@ export function App() {
             </button>
           </header>
 
-          {viewMode === 'saved' ? (
+          {viewMode === 'planner' ? (
+            <PlannerView />
+          ) : viewMode === 'saved' ? (
             <SavedMrpsView />
           ) : viewMode === 'todos' ? (
             <TodosView />
