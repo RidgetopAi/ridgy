@@ -24,6 +24,8 @@ export interface GoogleAccountRow {
   scopes: string[];
   connected_at: Date;
   updated_at: Date;
+  last_auth_error: string | null;
+  last_auth_error_at: Date | null;
 }
 
 function toSummary(row: GoogleAccountRow): GoogleAccountSummary {
@@ -35,6 +37,8 @@ function toSummary(row: GoogleAccountRow): GoogleAccountSummary {
     scopes: row.scopes ?? [],
     connectedAt: row.connected_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
+    authError: row.last_auth_error ?? null,
+    authErrorAt: row.last_auth_error_at ? row.last_auth_error_at.toISOString() : null,
   };
 }
 
@@ -58,7 +62,11 @@ export class GoogleAuthService {
     this.isConfigured = Boolean(config.googleClientId && config.googleClientSecret);
   }
 
-  async createAuthUrl(userId: string, label?: string | null): Promise<string> {
+  async createAuthUrl(
+    userId: string,
+    label?: string | null,
+    loginHint?: string | null
+  ): Promise<string> {
     if (!this.isConfigured) {
       throw new GoogleAuthError(
         'Google OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.',
@@ -75,15 +83,19 @@ export class GoogleAuthService {
       [state, userId, label?.trim() || null, expiresAt]
     );
 
+    const trimmedHint = loginHint?.trim() || '';
     const params = new URLSearchParams({
       client_id: this.config.googleClientId,
       redirect_uri: this.config.googleRedirectUri,
       response_type: 'code',
       scope: GOOGLE_SCOPES.join(' '),
       access_type: 'offline',
-      prompt: 'consent select_account',
+      prompt: trimmedHint ? 'consent' : 'consent select_account',
       state,
     });
+    if (trimmedHint) {
+      params.set('login_hint', trimmedHint);
+    }
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
@@ -184,6 +196,8 @@ export class GoogleAuthService {
          refresh_token_enc = EXCLUDED.refresh_token_enc,
          token_expires_at = EXCLUDED.token_expires_at,
          scopes = EXCLUDED.scopes,
+         last_auth_error = NULL,
+         last_auth_error_at = NULL,
          updated_at = NOW()
        RETURNING *`,
       [
@@ -329,10 +343,21 @@ export class GoogleAuthService {
       access_token?: string;
       expires_in?: number;
       error?: string;
+      error_description?: string;
     };
     if (!res.ok || !data.access_token) {
+      const detail = data.error_description || data.error || String(res.status);
+      const errMsg = `Token expired or revoked (${detail}) — reconnect in Settings`;
+      await this.pool
+        .query(
+          `UPDATE google_accounts
+           SET last_auth_error = $1, last_auth_error_at = NOW(), updated_at = NOW()
+           WHERE id = $2`,
+          [errMsg, account.id]
+        )
+        .catch(() => {});
       throw new GoogleAuthError(
-        `Failed to refresh Google token for ${account.email}: ${data.error || res.status}`,
+        `Failed to refresh Google token for ${account.email}: ${detail}`,
         401
       );
     }
@@ -341,7 +366,7 @@ export class GoogleAuthService {
     const accessEnc = encryptToken(data.access_token, this.config.tokenEncryptionKey);
     await this.pool.query(
       `UPDATE google_accounts
-       SET access_token_enc = $1, token_expires_at = $2, updated_at = NOW()
+       SET access_token_enc = $1, token_expires_at = $2, last_auth_error = NULL, last_auth_error_at = NULL, updated_at = NOW()
        WHERE id = $3`,
       [accessEnc, nextExpires, account.id]
     );

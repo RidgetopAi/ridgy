@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Bell,
   Brain,
   Calendar,
@@ -12,6 +13,7 @@ import {
   Mail,
   Network,
   Plus,
+  RefreshCw,
   ShieldCheck,
   Star,
   Trash2,
@@ -44,6 +46,7 @@ export function SettingsView() {
   const [labelDraft, setLabelDraft] = useState('');
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [reconnectingEmail, setReconnectingEmail] = useState<string | null>(null);
   const [mandrelProjectDraft, setMandrelProjectDraft] = useState('');
   const [mandrelPingMsg, setMandrelPingMsg] = useState<string | null>(null);
   const [pingingMandrel, setPingingMandrel] = useState(false);
@@ -113,15 +116,24 @@ export function SettingsView() {
     },
   });
 
-  async function handleConnectGoogle() {
+  async function handleConnectGoogle(opts?: { label?: string | null; loginHint?: string }) {
     setConnectError(null);
-    setConnecting(true);
+    if (opts?.loginHint) {
+      setReconnectingEmail(opts.loginHint);
+    } else {
+      setConnecting(true);
+    }
     try {
-      const { url } = await api.createGoogleAuthUrl(token, labelDraft.trim() || undefined);
+      const { url } = await api.createGoogleAuthUrl(
+        token,
+        opts ? opts.label || undefined : labelDraft.trim() || undefined,
+        opts?.loginHint
+      );
       window.location.href = url;
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Failed to start Google OAuth');
       setConnecting(false);
+      setReconnectingEmail(null);
     }
   }
 
@@ -285,54 +297,114 @@ export function SettingsView() {
           {/* Connected Accounts */}
           {data.google.accounts.length > 0 ? (
             <ul className="mb-3 space-y-2">
-              {data.google.accounts.map((acc) => (
-                <li
-                  key={acc.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-slate-100">
-                        {acc.email}
-                      </span>
-                      {acc.label && (
-                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-                          {acc.label}
+              {data.google.accounts.map((acc) => {
+                const liveErr =
+                  calendarQuery.data?.accountErrors?.find(
+                    (e) => e.email.toLowerCase() === acc.email.toLowerCase()
+                  )?.error ??
+                  gmailQuery.data?.accountErrors?.find(
+                    (e) => e.email.toLowerCase() === acc.email.toLowerCase()
+                  )?.error ??
+                  null;
+                const accountError = acc.authError || liveErr;
+                const isReconnecting = reconnectingEmail === acc.email;
+
+                return (
+                  <li
+                    key={acc.id}
+                    className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 ${
+                      accountError
+                        ? 'border-amber-500/40 bg-amber-950/20'
+                        : 'border-slate-800 bg-slate-950/70'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-medium text-slate-100">
+                          {acc.email}
                         </span>
-                      )}
-                      {acc.isPrimary && (
-                        <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                          Primary
-                        </span>
+                        {acc.label && (
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                            {acc.label}
+                          </span>
+                        )}
+                        {acc.isPrimary && (
+                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                            Primary
+                          </span>
+                        )}
+                        {accountError ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 ring-1 ring-amber-500/30">
+                            <AlertTriangle className="h-3 w-3" />
+                            Needs Reconnect
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Connected
+                          </span>
+                        )}
+                      </div>
+                      {accountError ? (
+                        <p className="mt-1 text-[11px] text-amber-300/90">{accountError}</p>
+                      ) : (
+                        <p className="text-[11px] text-slate-500">
+                          Calendar + Gmail (
+                          {data.settings.gmailSendEnabled ? 'read/draft/send' : 'read + draft-only'})
+                        </p>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500">
-                      Calendar + Gmail ({data.settings.gmailSendEnabled ? 'read/draft/send' : 'read + draft-only'})
-                    </p>
-                  </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    {!acc.isPrimary && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setPrimaryMutation.mutate(acc.id)}
-                        title="Set as primary account for new drafts & events"
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                        disabled={!data.google.oauthConfigured || isReconnecting || connecting}
+                        onClick={() =>
+                          void handleConnectGoogle({ label: acc.label, loginHint: acc.email })
+                        }
+                        title={`Reconnect ${acc.email} via Google OAuth`}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-40 ${
+                          accountError
+                            ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                            : 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400 hover:text-sky-300'
+                        }`}
                       >
-                        <Star className="h-4 w-4" />
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${isReconnecting ? 'animate-spin' : ''}`}
+                        />
+                        {isReconnecting ? 'Redirecting…' : 'Reconnect'}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => disconnectMutation.mutate(acc.id)}
-                      title="Disconnect Google account"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+
+                      {!acc.isPrimary && (
+                        <button
+                          type="button"
+                          onClick={() => setPrimaryMutation.mutate(acc.id)}
+                          title="Set as primary account for new drafts & events"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2 py-1.5 text-xs text-slate-300 hover:border-amber-400/50 hover:text-amber-300"
+                        >
+                          <Star className="h-3.5 w-3.5" />
+                          Primary
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={disconnectMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Disconnect ${acc.email} from Ridgy?`)) {
+                            disconnectMutation.mutate(acc.id);
+                          }
+                        }}
+                        title={`Disconnect ${acc.email}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2 py-1.5 text-xs text-slate-300 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Disconnect
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="mb-3 text-xs text-slate-400">
@@ -371,39 +443,57 @@ export function SettingsView() {
                 </div>
                 {calendarQuery.isLoading ? (
                   <p className="text-xs text-slate-500">Loading agenda…</p>
-                ) : (calendarQuery.data?.events.length ?? 0) === 0 ? (
-                  <p className="text-xs text-slate-500">No upcoming events.</p>
+                ) : calendarQuery.isError ? (
+                  <p className="text-xs text-rose-300">
+                    {calendarQuery.error instanceof Error
+                      ? calendarQuery.error.message
+                      : 'Failed to load calendar events.'}
+                  </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {calendarQuery.data!.events.slice(0, 5).map((ev) => (
-                      <li key={`${ev.accountEmail}-${ev.id}`} className="text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-medium text-slate-200">{ev.summary}</span>
-                          {ev.htmlLink && (
-                            <a
-                              href={ev.htmlLink}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="shrink-0 text-slate-500 hover:text-sky-400"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500">
-                          {ev.allDay
-                            ? ev.start
-                            : new Date(ev.start).toLocaleString(undefined, {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: 'numeric',
-                                minute: '2-digit',
-                              })}{' '}
-                          · {ev.accountLabel || ev.accountEmail}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    {(calendarQuery.data?.accountErrors?.length ?? 0) > 0 && (
+                      <p className="mb-2 rounded-lg bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300">
+                        Needs reconnect:{' '}
+                        {calendarQuery.data!.accountErrors!.map((e) => e.email).join(', ')}
+                      </p>
+                    )}
+                    {(calendarQuery.data?.events.length ?? 0) === 0 ? (
+                      <p className="text-xs text-slate-500">No upcoming events.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {calendarQuery.data!.events.slice(0, 5).map((ev) => (
+                          <li key={`${ev.accountEmail}-${ev.id}`} className="text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-medium text-slate-200">
+                                {ev.summary}
+                              </span>
+                              {ev.htmlLink && (
+                                <a
+                                  href={ev.htmlLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="shrink-0 text-slate-500 hover:text-sky-400"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500">
+                              {ev.allDay
+                                ? ev.start
+                                : new Date(ev.start).toLocaleString(undefined, {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })}{' '}
+                              · {ev.accountLabel || ev.accountEmail}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -414,25 +504,43 @@ export function SettingsView() {
                 </div>
                 {gmailQuery.isLoading ? (
                   <p className="text-xs text-slate-500">Loading inbox…</p>
-                ) : (gmailQuery.data?.messages.length ?? 0) === 0 ? (
-                  <p className="text-xs text-slate-500">No recent messages.</p>
+                ) : gmailQuery.isError ? (
+                  <p className="text-xs text-rose-300">
+                    {gmailQuery.error instanceof Error
+                      ? gmailQuery.error.message
+                      : 'Failed to load recent messages.'}
+                  </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {gmailQuery.data!.messages.slice(0, 5).map((msg) => (
-                      <li key={`${msg.accountEmail}-${msg.id}`} className="text-xs">
-                        <p
-                          className={`truncate ${
-                            msg.unread ? 'font-semibold text-white' : 'font-medium text-slate-300'
-                          }`}
-                        >
-                          {msg.subject}
-                        </p>
-                        <p className="truncate text-[11px] text-slate-500">
-                          {msg.from} · {msg.accountLabel || msg.accountEmail}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    {(gmailQuery.data?.accountErrors?.length ?? 0) > 0 && (
+                      <p className="mb-2 rounded-lg bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300">
+                        Needs reconnect:{' '}
+                        {gmailQuery.data!.accountErrors!.map((e) => e.email).join(', ')}
+                      </p>
+                    )}
+                    {(gmailQuery.data?.messages.length ?? 0) === 0 ? (
+                      <p className="text-xs text-slate-500">No recent messages.</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {gmailQuery.data!.messages.slice(0, 5).map((msg) => (
+                          <li key={`${msg.accountEmail}-${msg.id}`} className="text-xs">
+                            <p
+                              className={`truncate ${
+                                msg.unread
+                                  ? 'font-semibold text-white'
+                                  : 'font-medium text-slate-300'
+                              }`}
+                            >
+                              {msg.subject}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {msg.from} · {msg.accountLabel || msg.accountEmail}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
               </div>
             </div>

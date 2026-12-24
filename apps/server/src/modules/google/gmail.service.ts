@@ -1,4 +1,4 @@
-import type { GmailMessageSummary, GmailThreadDetail } from '@ridgy/shared';
+import type { GmailMessageSummary, GmailThreadDetail, GoogleAccountError } from '@ridgy/shared';
 import type { GoogleAuthService } from './google-auth.service.js';
 
 interface GmailHeader {
@@ -87,60 +87,78 @@ export class GmailService {
   async searchMessages(
     userId: string,
     opts: { account?: string; query?: string; maxResults?: number } = {}
-  ): Promise<GmailMessageSummary[]> {
+  ): Promise<{ messages: GmailMessageSummary[]; accountErrors: GoogleAccountError[] }> {
     const accounts = await this.googleAuth.resolveAccounts(userId, opts.account, 'all');
     const maxResults = Math.min(Math.max(opts.maxResults ?? 10, 1), 25);
     const results: Array<GmailMessageSummary & { _ts: number }> = [];
+    const accountErrors: GoogleAccountError[] = [];
+    let firstError: unknown = null;
 
     for (const acc of accounts) {
-      const token = await this.googleAuth.getValidAccessToken(acc);
-      const params = new URLSearchParams({ maxResults: String(maxResults) });
-      if (opts.query) params.set('q', opts.query);
+      try {
+        const token = await this.googleAuth.getValidAccessToken(acc);
+        const params = new URLSearchParams({ maxResults: String(maxResults) });
+        if (opts.query) params.set('q', opts.query);
 
-      const listRes = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!listRes.ok) {
-        const errText = await listRes.text().catch(() => '');
-        throw new Error(`Gmail list error (${acc.email}): ${listRes.status} ${errText.slice(0, 200)}`);
-      }
-      const listData = (await listRes.json()) as { messages?: Array<{ id: string }> };
-      const ids = (listData.messages ?? []).slice(0, maxResults);
-
-      const detailPromises = ids.map(async ({ id }) => {
-        const msgRes = await fetch(
-          `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`,
+        const listRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        if (!msgRes.ok) return null;
-        return (await msgRes.json()) as GmailApiMessage;
-      });
+        if (!listRes.ok) {
+          const errText = await listRes.text().catch(() => '');
+          throw new Error(`Gmail list error (${acc.email}): ${listRes.status} ${errText.slice(0, 200)}`);
+        }
+        const listData = (await listRes.json()) as { messages?: Array<{ id: string }> };
+        const ids = (listData.messages ?? []).slice(0, maxResults);
 
-      const details = await Promise.all(detailPromises);
-      for (const msg of details) {
-        if (!msg) continue;
-        const headers = msg.payload?.headers;
-        results.push({
-          id: msg.id,
-          threadId: msg.threadId,
-          accountEmail: acc.email,
-          accountLabel: acc.label,
-          subject: getHeader(headers, 'Subject') || '(No subject)',
-          from: getHeader(headers, 'From'),
-          to: getHeader(headers, 'To'),
-          date: getHeader(headers, 'Date'),
-          snippet: msg.snippet ?? '',
-          unread: Boolean(msg.labelIds?.includes('UNREAD')),
-          _ts: Number(msg.internalDate ?? 0),
+        const detailPromises = ids.map(async ({ id }) => {
+          const msgRes = await fetch(
+            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (!msgRes.ok) return null;
+          return (await msgRes.json()) as GmailApiMessage;
+        });
+
+        const details = await Promise.all(detailPromises);
+        for (const msg of details) {
+          if (!msg) continue;
+          const headers = msg.payload?.headers;
+          results.push({
+            id: msg.id,
+            threadId: msg.threadId,
+            accountEmail: acc.email,
+            accountLabel: acc.label,
+            subject: getHeader(headers, 'Subject') || '(No subject)',
+            from: getHeader(headers, 'From'),
+            to: getHeader(headers, 'To'),
+            date: getHeader(headers, 'Date'),
+            snippet: msg.snippet ?? '',
+            unread: Boolean(msg.labelIds?.includes('UNREAD')),
+            _ts: Number(msg.internalDate ?? 0),
+          });
+        }
+      } catch (err) {
+        if (accounts.length === 1) throw err;
+        if (!firstError) firstError = err;
+        accountErrors.push({
+          email: acc.email,
+          error: err instanceof Error ? err.message : 'Gmail search failed',
         });
       }
     }
 
-    return results
-      .sort((a, b) => b._ts - a._ts)
-      .slice(0, maxResults * accounts.length)
-      .map(({ _ts: _ignore, ...rest }) => rest);
+    if (accountErrors.length === accounts.length && firstError) {
+      throw firstError;
+    }
+
+    return {
+      messages: results
+        .sort((a, b) => b._ts - a._ts)
+        .slice(0, maxResults * accounts.length)
+        .map(({ _ts: _ignore, ...rest }) => rest),
+      accountErrors,
+    };
   }
 
   async readThread(
@@ -151,7 +169,13 @@ export class GmailService {
     let lastError = 'Thread not found';
 
     for (const acc of accounts) {
-      const token = await this.googleAuth.getValidAccessToken(acc);
+      let token: string;
+      try {
+        token = await this.googleAuth.getValidAccessToken(acc);
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : `Auth failed (${acc.email})`;
+        continue;
+      }
       const res = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(input.threadId)}?format=full`,
         { headers: { Authorization: `Bearer ${token}` } }

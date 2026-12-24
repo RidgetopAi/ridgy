@@ -209,6 +209,13 @@ export interface GoogleAccountSummary {
   scopes: string[];
   connectedAt: string;
   updatedAt: string;
+  authError: string | null;
+  authErrorAt: string | null;
+}
+
+export interface GoogleAccountError {
+  email: string;
+  error: string;
 }
 
 export interface SystemConfigStatus {

@@ -1,4 +1,4 @@
-import type { CalendarEventItem } from '@ridgy/shared';
+import type { CalendarEventItem, GoogleAccountError } from '@ridgy/shared';
 import type { GoogleAuthService } from './google-auth.service.js';
 
 interface GoogleCalendarApiEvent {
@@ -45,7 +45,7 @@ export class CalendarService {
       maxResults?: number;
       query?: string;
     } = {}
-  ): Promise<CalendarEventItem[]> {
+  ): Promise<{ events: CalendarEventItem[]; accountErrors: GoogleAccountError[] }> {
     const accounts = await this.googleAuth.resolveAccounts(userId, opts.account, 'all');
     const timeMin = opts.timeMin ?? new Date().toISOString();
     const timeMax =
@@ -53,33 +53,51 @@ export class CalendarService {
     const maxResults = Math.min(Math.max(opts.maxResults ?? 20, 1), 50);
 
     const allEvents: CalendarEventItem[] = [];
+    const accountErrors: GoogleAccountError[] = [];
+    let firstError: unknown = null;
 
     for (const acc of accounts) {
-      const token = await this.googleAuth.getValidAccessToken(acc);
-      const params = new URLSearchParams({
-        singleEvents: 'true',
-        orderBy: 'startTime',
-        timeMin,
-        timeMax,
-        maxResults: String(maxResults),
-      });
-      if (opts.query) params.set('q', opts.query);
+      try {
+        const token = await this.googleAuth.getValidAccessToken(acc);
+        const params = new URLSearchParams({
+          singleEvents: 'true',
+          orderBy: 'startTime',
+          timeMin,
+          timeMax,
+          maxResults: String(maxResults),
+        });
+        if (opts.query) params.set('q', opts.query);
 
-      const res = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Calendar API error (${acc.email}): ${res.status} ${errText.slice(0, 200)}`);
-      }
-      const data = (await res.json()) as { items?: GoogleCalendarApiEvent[] };
-      for (const item of data.items ?? []) {
-        allEvents.push(mapEvent(item, acc.email, acc.label, 'primary'));
+        const res = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`Calendar API error (${acc.email}): ${res.status} ${errText.slice(0, 200)}`);
+        }
+        const data = (await res.json()) as { items?: GoogleCalendarApiEvent[] };
+        for (const item of data.items ?? []) {
+          allEvents.push(mapEvent(item, acc.email, acc.label, 'primary'));
+        }
+      } catch (err) {
+        if (accounts.length === 1) throw err;
+        if (!firstError) firstError = err;
+        accountErrors.push({
+          email: acc.email,
+          error: err instanceof Error ? err.message : 'Calendar fetch failed',
+        });
       }
     }
 
-    return allEvents.sort((a, b) => a.start.localeCompare(b.start));
+    if (accountErrors.length === accounts.length && firstError) {
+      throw firstError;
+    }
+
+    return {
+      events: allEvents.sort((a, b) => a.start.localeCompare(b.start)),
+      accountErrors,
+    };
   }
 
   async createEvent(

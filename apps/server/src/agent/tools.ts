@@ -637,14 +637,19 @@ export async function executeAgentTool(
 
     case 'calendar_list_events': {
       try {
-        const events = await calendarService.listEvents(ctx.userId, {
+        const { events, accountErrors } = await calendarService.listEvents(ctx.userId, {
           account: typeof args.account === 'string' ? args.account : undefined,
           timeMin: typeof args.time_min === 'string' ? args.time_min : undefined,
           timeMax: typeof args.time_max === 'string' ? args.time_max : undefined,
           query: typeof args.query === 'string' ? args.query : undefined,
           maxResults: typeof args.max_results === 'number' ? args.max_results : undefined,
         });
-        return { ok: true, count: events.length, events };
+        return {
+          ok: true,
+          count: events.length,
+          events,
+          ...(accountErrors.length > 0 ? { accountErrors } : {}),
+        };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Calendar list failed' };
       }
@@ -696,12 +701,17 @@ export async function executeAgentTool(
 
     case 'gmail_search': {
       try {
-        const messages = await gmailService.searchMessages(ctx.userId, {
+        const { messages, accountErrors } = await gmailService.searchMessages(ctx.userId, {
           account: typeof args.account === 'string' ? args.account : undefined,
           query: typeof args.query === 'string' ? args.query : undefined,
           maxResults: typeof args.max_results === 'number' ? args.max_results : 10,
         });
-        return { ok: true, count: messages.length, messages };
+        return {
+          ok: true,
+          count: messages.length,
+          messages,
+          ...(accountErrors.length > 0 ? { accountErrors } : {}),
+        };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Gmail search failed' };
       }

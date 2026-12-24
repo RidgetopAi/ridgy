@@ -160,6 +160,35 @@ test('Slice 3 integration: Settings inventory, draft-only gmail_send guard, mult
     const byLabel = await ctx.googleAuthService.resolveAccounts(user.id, 'personal', 'all');
     assert.equal(byLabel.length, 1);
     assert.equal(byLabel[0].email, 'beaulieu08100@gmail.com');
+
+    // 5. Account authError surfaces in /api/settings and disconnect removes the account cleanly
+    await ctx.pool.query(
+      `UPDATE google_accounts
+       SET last_auth_error = 'Token expired (invalid_grant)', last_auth_error_at = NOW()
+       WHERE email = 'beaulieu08100@gmail.com'`
+    );
+    const afterErrRes = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/settings',
+      headers: authHeaders,
+    });
+    assert.equal(afterErrRes.statusCode, 200);
+    const personalAcc = afterErrRes
+      .json()
+      .google.accounts.find((a: { email: string }) => a.email === 'beaulieu08100@gmail.com');
+    assert.ok(personalAcc);
+    assert.match(String(personalAcc.authError), /invalid_grant/);
+    assert.ok(personalAcc.authErrorAt);
+
+    const discRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/google/accounts/${personalAcc.id}`,
+      headers: authHeaders,
+    });
+    assert.equal(discRes.statusCode, 204);
+    const remaining = await ctx.googleAuthService.listAccounts(user.id);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].email, 'brianj@ridgetopai.net');
   } finally {
     await ctx.close();
   }

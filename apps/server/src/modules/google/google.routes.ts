@@ -8,6 +8,7 @@ import type { GmailService } from './gmail.service.js';
 
 const authUrlSchema = z.object({
   label: z.string().max(40).nullable().optional(),
+  loginHint: z.string().email().max(160).nullable().optional(),
 });
 
 const updateAccountSchema = z.object({
@@ -30,7 +31,11 @@ export function registerGoogleRoutes(
       return reply.code(400).send({ error: 'Invalid auth-url payload' });
     }
     try {
-      const url = await googleAuth.createAuthUrl(req.user!.id, parsed.data.label);
+      const url = await googleAuth.createAuthUrl(
+        req.user!.id,
+        parsed.data.label,
+        parsed.data.loginHint
+      );
       return reply.send({ url });
     } catch (err) {
       if (err instanceof GoogleAuthError) {
@@ -100,12 +105,12 @@ export function registerGoogleRoutes(
     const timeMin = new Date().toISOString();
     const timeMax = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     try {
-      const events = await calendarService.listEvents(req.user!.id, {
+      const result = await calendarService.listEvents(req.user!.id, {
         account: query.account,
         timeMin,
         timeMax,
       });
-      return reply.send({ events });
+      return reply.send(result);
     } catch (err) {
       if (err instanceof GoogleAuthError) {
         return reply.code(err.statusCode).send({ error: err.message });
@@ -118,12 +123,12 @@ export function registerGoogleRoutes(
   app.get('/api/google/gmail/messages', { preHandler: [requireAuth] }, async (req, reply) => {
     const query = req.query as { account?: string; q?: string; maxResults?: string };
     try {
-      const messages = await gmailService.searchMessages(req.user!.id, {
+      const result = await gmailService.searchMessages(req.user!.id, {
         account: query.account,
         query: query.q,
         maxResults: query.maxResults ? Number(query.maxResults) : 12,
       });
-      return reply.send({ messages });
+      return reply.send(result);
     } catch (err) {
       if (err instanceof GoogleAuthError) {
         return reply.code(err.statusCode).send({ error: err.message });

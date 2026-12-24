@@ -10,6 +10,7 @@ import type {
   DocumentSearchHit,
   DocumentSummary,
   GmailMessageSummary,
+  GoogleAccountError,
   GoogleAccountSummary,
   MemoryBriefingResponse,
   ModelTier,
@@ -191,10 +192,10 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  createGoogleAuthUrl: (token: string, label?: string) =>
+  createGoogleAuthUrl: (token: string, label?: string, loginHint?: string) =>
     apiFetch<{ url: string }>('/api/google/auth-url', token, {
       method: 'POST',
-      body: JSON.stringify({ label }),
+      body: JSON.stringify({ label, loginHint }),
     }),
 
   updateGoogleAccount: (
@@ -211,10 +212,13 @@ export const api = {
     apiFetch<void>(`/api/google/accounts/${accountId}`, token, { method: 'DELETE' }),
 
   listCalendarEvents: (token: string, days = 7) =>
-    apiFetch<{ events: CalendarEventItem[] }>(`/api/google/calendar/events?days=${days}`, token),
+    apiFetch<{ events: CalendarEventItem[]; accountErrors?: GoogleAccountError[] }>(
+      `/api/google/calendar/events?days=${days}`,
+      token
+    ),
 
   listGmailMessages: (token: string, maxResults = 8) =>
-    apiFetch<{ messages: GmailMessageSummary[] }>(
+    apiFetch<{ messages: GmailMessageSummary[]; accountErrors?: GoogleAccountError[] }>(
       `/api/google/gmail/messages?maxResults=${maxResults}`,
       token
     ),
