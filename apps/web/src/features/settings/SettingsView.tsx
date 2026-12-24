@@ -312,15 +312,15 @@ export function SettingsView() {
                 return (
                   <li
                     key={acc.id}
-                    className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 ${
+                    className={`flex flex-col gap-2.5 rounded-xl border px-3.5 py-3 ${
                       accountError
                         ? 'border-amber-500/40 bg-amber-950/20'
                         : 'border-slate-800 bg-slate-950/70'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-slate-100">
+                        <span className="break-all text-sm font-medium text-slate-100">
                           {acc.email}
                         </span>
                         {acc.label && (
@@ -346,16 +346,16 @@ export function SettingsView() {
                         )}
                       </div>
                       {accountError ? (
-                        <p className="mt-1 text-[11px] text-amber-300/90">{accountError}</p>
+                        <p className="mt-1 text-xs text-amber-300/90">{accountError}</p>
                       ) : (
-                        <p className="text-[11px] text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-500">
                           Calendar + Gmail (
                           {data.settings.gmailSendEnabled ? 'read/draft/send' : 'read + draft-only'})
                         </p>
                       )}
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/70 pt-2.5">
                       <button
                         type="button"
                         disabled={!data.google.oauthConfigured || isReconnecting || connecting}
