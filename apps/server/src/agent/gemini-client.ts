@@ -57,7 +57,7 @@ export function buildSystemInstruction(
     'Use `recall_memory` when the user references past people, projects, or events not already shown in the Passive Briefing. Use `save_memory` when the user asks you to remember something important.',
     modelTier === 'neon'
       ? 'You are running on Gemini Neon (deep reasoning tier) by user request. Give thorough, well-reasoned answers.'
-      : 'You are running on Gemini Hydrogen (fast conversational tier). For exceptionally complex analysis or multi-step reasoning, you may call `escalate_to_neon`.',
+      : 'You are running on Gemini Helium (fast conversational tier). For exceptionally complex analysis or multi-step reasoning, you may call `escalate_to_neon`.',
   ];
 
   if (passiveBriefing.trim()) {
@@ -118,7 +118,7 @@ export class GeminiAgentClient implements AgentClient {
   }
 
   resolveModelId(tier: ModelTier): string {
-    return tier === 'neon' ? this.config.geminiModelNeon : this.config.geminiModelHydrogen;
+    return tier === 'neon' ? this.config.geminiModelNeon : this.config.geminiModelHelium;
   }
 
   async runTurn(input: RunAgentTurnInput): Promise<RunAgentTurnResult> {
@@ -252,7 +252,7 @@ export class GeminiAgentClient implements AgentClient {
     }
 
     const res = await this.ai.models.generateContent({
-      model: this.config.geminiModelHydrogen,
+      model: this.config.geminiModelHelium,
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
@@ -302,7 +302,7 @@ export class GeminiAgentClient implements AgentClient {
     if (!this.ai) return null;
     try {
       const res = await this.ai.models.generateContent({
-        model: this.config.geminiModelHydrogen,
+        model: this.config.geminiModelHelium,
         contents: prompt,
       });
       return res.text?.trim() || null;
@@ -406,7 +406,7 @@ export class GeminiAgentClient implements AgentClient {
     const reply =
       input.modelTier === 'neon'
         ? `[Neon (${model}) — mock mode] Received: "${input.userText}"${imgSuffix}. Set GEMINI_API_KEY in .env for live Gemini 4 Neon responses.`
-        : `[Hydrogen (${model}) — mock mode] Received: "${input.userText}"${imgSuffix}. Set GEMINI_API_KEY in .env for live Gemini 4 Hydrogen responses.`;
+        : `[Helium (${model}) — mock mode] Received: "${input.userText}"${imgSuffix}. Set GEMINI_API_KEY in .env for live Gemini 4 Helium responses.`;
 
     // Stream in two chunks to exercise SSE delta handling
     const mid = Math.floor(reply.length / 2);

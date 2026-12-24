@@ -248,7 +248,7 @@ export class ChatService {
    * Executes a single conversational turn as a first-class MRP with SSE callbacks:
    * 1. Allocates next seq & inserts pending MRP row
    * 2. Loads Passive Briefing + verbatim tail since summaryThroughSeq (cache-hot!)
-   * 3. Streams Gemini Hydrogen (or Neon on escalation) with tool execution
+   * 3. Streams Gemini Helium (or Neon on escalation) with tool execution
    * 4. Finalizes MRP row + auto-titles thread on first turn
    * 5. Records turn in @ridgy/memory (triggers 15m AutoSleep timer)
    * 6. Runs cache-friendly batched compaction ONLY when uncompacted MRPs >= 2 * N

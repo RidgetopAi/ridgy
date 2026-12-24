@@ -69,7 +69,7 @@ export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: false,
   viewMode: 'chat',
   domainFilter: 'all',
-  modelTier: 'hydrogen',
+  modelTier: 'helium',
   memoryDrawerOpen: false,
   fullscreenReport: null,
   textScale: initialTextScale,

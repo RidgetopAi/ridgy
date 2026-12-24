@@ -99,7 +99,11 @@ export function MrpCard({
             ) : (
               <Cpu className="h-3 w-3" />
             )}
-            {mrp.modelTier === 'neon' ? 'Neon' : 'Hydrogen'}
+            {mrp.modelTier === 'neon'
+              ? 'Neon'
+              : mrp.model?.includes('hydrogen')
+                ? 'Hydrogen'
+                : 'Helium'}
           </span>
 
           {onToggleSave && (

@@ -534,7 +534,7 @@ export function SettingsView() {
             <dl className="space-y-1 text-[11px] text-slate-400">
               <div className="flex justify-between">
                 <dt>Default:</dt>
-                <dd className="font-mono text-slate-200">{data.models.hydrogen}</dd>
+                <dd className="font-mono text-slate-200">{data.models.helium}</dd>
               </div>
               <div className="flex justify-between">
                 <dt>Escalation:</dt>

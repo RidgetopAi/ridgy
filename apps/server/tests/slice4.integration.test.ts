@@ -170,7 +170,7 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
     const toolCtx = {
       userId: user.id,
       memoryConversationId: '00000000-0000-0000-0000-000000000000',
-      modelTier: 'hydrogen' as const,
+      modelTier: 'helium' as const,
       gmailSendEnabled: false,
       mandrelEnabled: false,
       mandrelDefaultProject: 'ridgy',
@@ -194,10 +194,10 @@ test('Slice 4 integration: Docs upload, hybrid search, docs_* agent tools, and M
     assert.match(String(readTool.text), /Blue Ridge Hickory/);
 
     // 4. Mandrel tool declarations gated by mandrelEnabled
-    const offDecls = buildAgentToolDeclarations('hydrogen', { mandrelEnabled: false });
+    const offDecls = buildAgentToolDeclarations('helium', { mandrelEnabled: false });
     assert.equal(offDecls.some((d) => d.name === 'mandrel_briefing'), false);
 
-    const onDecls = buildAgentToolDeclarations('hydrogen', { mandrelEnabled: true });
+    const onDecls = buildAgentToolDeclarations('helium', { mandrelEnabled: true });
     assert.equal(onDecls.some((d) => d.name === 'mandrel_briefing'), true);
     assert.equal(onDecls.some((d) => d.name === 'mandrel_search'), true);
     assert.equal(onDecls.some((d) => d.name === 'mandrel_store'), true);

@@ -11,7 +11,7 @@ export interface ServerConfig {
   host: string;
   corsOrigin: string;
   geminiApiKey: string;
-  geminiModelHydrogen: string;
+  geminiModelHelium: string;
   geminiModelNeon: string;
   geminiModelStt: string;
   compactionWindowSize: number;
@@ -54,12 +54,12 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     host: overrides.host ?? process.env.HOST ?? '0.0.0.0',
     corsOrigin: overrides.corsOrigin ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173',
     geminiApiKey: overrides.geminiApiKey ?? process.env.GEMINI_API_KEY ?? '',
-    geminiModelHydrogen:
-      overrides.geminiModelHydrogen ?? process.env.GEMINI_MODEL_HYDROGEN ?? 'gemini-4-hydrogen',
+    geminiModelHelium:
+      overrides.geminiModelHelium ?? process.env.GEMINI_MODEL_HELIUM ?? 'gemini-4-helium',
     geminiModelNeon:
       overrides.geminiModelNeon ?? process.env.GEMINI_MODEL_NEON ?? 'gemini-4-neon',
     geminiModelStt:
-      overrides.geminiModelStt ?? process.env.GEMINI_MODEL_STT ?? 'gemini-4-hydrogen',
+      overrides.geminiModelStt ?? process.env.GEMINI_MODEL_STT ?? 'gemini-4-helium',
     compactionWindowSize:
       overrides.compactionWindowSize ?? Number(process.env.COMPACTION_WINDOW_SIZE || 12),
     tokenTtlDays: overrides.tokenTtlDays ?? Number(process.env.TOKEN_TTL_DAYS || 30),

@@ -13,8 +13,8 @@ function makeMrps(count: number): Mrp[] {
     reports: [],
     saved: false,
     savedNote: null,
-    model: 'gemini-4-hydrogen',
-    modelTier: 'hydrogen',
+    model: 'gemini-4-helium',
+    modelTier: 'helium',
     createdAt: new Date(2026, 11, 11, 12, i).toISOString(),
   }));
 }

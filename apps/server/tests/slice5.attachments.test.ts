@@ -76,8 +76,8 @@ test('buildConversationContents includes inlineData parts for current turn image
         reports: [],
         saved: false,
         savedNote: null,
-        model: 'gemini-4-hydrogen',
-        modelTier: 'hydrogen',
+        model: 'gemini-4-helium',
+        modelTier: 'helium',
         createdAt: new Date().toISOString(),
       },
     ],
@@ -219,7 +219,7 @@ test('Slice 5 integration: Image upload, signed URL serving, multimodal chat MRP
       headers: authHeaders,
       payload: {
         text: '',
-        modelTier: 'hydrogen',
+        modelTier: 'helium',
         attachmentIds: [att.id],
       },
     });

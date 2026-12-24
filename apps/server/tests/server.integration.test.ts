@@ -54,7 +54,7 @@ test('End-to-end Slice 1 server: auth, threads, MRP SSE + inline report, save/pi
     assert.equal(healthRes.statusCode, 200);
     const health = healthRes.json();
     assert.equal(health.status, 'ok');
-    assert.equal(health.models.hydrogen, 'gemini-4-hydrogen');
+    assert.equal(health.models.helium, 'gemini-4-helium');
     assert.equal(health.models.neon, 'gemini-4-neon');
 
     // 2. Register + /me
@@ -88,16 +88,16 @@ test('End-to-end Slice 1 server: auth, threads, MRP SSE + inline report, save/pi
     assert.equal(thread.domain, 'dev');
     assert.equal(thread.title, 'New Thread');
 
-    // 4. Stream turn #1 (Hydrogen + inline report via "report" keyword in mock mode)
+    // 4. Stream turn #1 (Helium + inline report via "report" keyword in mock mode)
     const turn1Res = await ctx.app.inject({
       method: 'POST',
       url: `/api/threads/${thread.id}/messages`,
       headers: authHeaders,
-      payload: { text: 'Give me a report on Slice 1 architecture', modelTier: 'hydrogen' },
+      payload: { text: 'Give me a report on Slice 1 architecture', modelTier: 'helium' },
     });
     assert.equal(turn1Res.statusCode, 200);
     const events1 = parseSseBody(turn1Res.body);
-    assert.ok(events1.some((e) => e.type === 'mrp_started' && e.modelTier === 'hydrogen'));
+    assert.ok(events1.some((e) => e.type === 'mrp_started' && e.modelTier === 'helium'));
     assert.ok(events1.some((e) => e.type === 'report_created'));
     const completed1 = events1.find((e) => e.type === 'mrp_completed');
     assert.ok(completed1 && completed1.type === 'mrp_completed');
@@ -144,15 +144,18 @@ test('End-to-end Slice 1 server: auth, threads, MRP SSE + inline report, save/pi
     assert.equal(completed2.mrp.model, 'gemini-4-neon');
     assert.equal(completed2.compacted, false);
 
-    // 7. Turns #3 and #4 -> at turn 4 (2N = 4), batched compaction triggers for seqs 1..2!
+    // 7. Turns #3 (legacy 'hydrogen' alias normalized to 'helium') and #4 -> at turn 4 (2N = 4), batched compaction triggers for seqs 1..2!
     const turn3Res = await ctx.app.inject({
       method: 'POST',
       url: `/api/threads/${thread.id}/messages`,
       headers: authHeaders,
-      payload: { text: 'Turn 3 message' },
+      payload: { text: 'Turn 3 message', modelTier: 'hydrogen' },
     });
+    assert.equal(turn3Res.statusCode, 200);
     const completed3 = parseSseBody(turn3Res.body).find((e) => e.type === 'mrp_completed');
     assert.ok(completed3 && completed3.type === 'mrp_completed');
+    assert.equal(completed3.mrp.modelTier, 'helium');
+    assert.equal(completed3.mrp.model, 'gemini-4-helium');
     assert.equal(completed3.compacted, false);
 
     const turn4Res = await ctx.app.inject({
@@ -210,7 +213,7 @@ test('End-to-end Slice 1 server: auth, threads, MRP SSE + inline report, save/pi
     });
     assert.equal(sttRes.statusCode, 200);
     assert.ok(sttRes.json().text.length > 0);
-    assert.ok(sttRes.json().model.includes('gemini-4-hydrogen'));
+    assert.ok(sttRes.json().model.includes('gemini-4-helium'));
 
     // 10. Thread renaming, whitespace rejection, and preserving custom titles on turn 1
     const blankRenameRes = await ctx.app.inject({

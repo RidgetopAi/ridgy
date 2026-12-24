@@ -71,11 +71,11 @@ test('Slice 3 integration: Settings inventory, draft-only gmail_send guard, mult
     assert.equal(getRes.statusCode, 200);
     const status = getRes.json();
     assert.equal(status.settings.gmailSendEnabled, false);
-    assert.equal(status.models.hydrogen, 'gemini-4-hydrogen');
+    assert.equal(status.models.helium, 'gemini-4-helium');
     assert.deepEqual(status.google.accounts, []);
 
     // 2. gmail_send tool is omitted from declarations when disabled and refused if called directly
-    const draftOnlyDecls = buildAgentToolDeclarations('hydrogen', { gmailSendEnabled: false });
+    const draftOnlyDecls = buildAgentToolDeclarations('helium', { gmailSendEnabled: false });
     assert.equal(
       draftOnlyDecls.some((d) => d.name === 'gmail_send'),
       false
@@ -85,7 +85,7 @@ test('Slice 3 integration: Settings inventory, draft-only gmail_send guard, mult
       true
     );
 
-    const enabledDecls = buildAgentToolDeclarations('hydrogen', { gmailSendEnabled: true });
+    const enabledDecls = buildAgentToolDeclarations('helium', { gmailSendEnabled: true });
     assert.equal(
       enabledDecls.some((d) => d.name === 'gmail_send'),
       true
@@ -106,7 +106,7 @@ test('Slice 3 integration: Settings inventory, draft-only gmail_send guard, mult
       {
         userId: user.id,
         memoryConversationId: '00000000-0000-0000-0000-000000000000',
-        modelTier: 'hydrogen',
+        modelTier: 'helium',
         gmailSendEnabled: false,
         mandrelEnabled: false,
         mandrelDefaultProject: null,

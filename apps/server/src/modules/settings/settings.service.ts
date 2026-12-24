@@ -92,7 +92,7 @@ export class SettingsService {
     return {
       settings,
       models: {
-        hydrogen: this.config.geminiModelHydrogen,
+        helium: this.config.geminiModelHelium,
         neon: this.config.geminiModelNeon,
         stt: this.config.geminiModelStt,
         geminiConfigured: Boolean(this.config.geminiApiKey),

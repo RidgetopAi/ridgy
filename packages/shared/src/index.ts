@@ -8,7 +8,7 @@ export const THREAD_DOMAINS: readonly ThreadDomain[] = [
   'entertainment',
 ] as const;
 
-export type ModelTier = 'hydrogen' | 'neon';
+export type ModelTier = 'helium' | 'neon';
 
 export interface UserProfile {
   id: string;
@@ -214,7 +214,7 @@ export interface GoogleAccountSummary {
 export interface SystemConfigStatus {
   settings: UserSettings;
   models: {
-    hydrogen: string;
+    helium: string;
     neon: string;
     stt: string;
     geminiConfigured: boolean;

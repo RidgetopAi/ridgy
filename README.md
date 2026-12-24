@@ -7,7 +7,7 @@ Ridgy personal assistant — modular monolith (Fastify + Postgres/pgvector + `@r
 - `packages/memory` (`@ridgy/memory`): Episodic extraction, wall-clock salience/decay, entity graph, Passive Briefing, AutoSleep consolidation, and native memory tools.
 - `packages/shared` (`@ridgy/shared`): Shared TypeScript contracts across all slices.
 - `apps/server` (`@ridgy/server`): Fastify modular monolith:
-  - **Slice 1 (Core Spine):** `auth`, `chat` (multi-thread MRP SSE streaming, Hydrogen → Neon escalation, cache-friendly batched compaction, inline Markdown Report Views), `memory` adapter, `voice` (Gemini Audio STT).
+  - **Slice 1 (Core Spine):** `auth`, `chat` (multi-thread MRP SSE streaming, Helium → Neon escalation, cache-friendly batched compaction, inline Markdown Report Views), `memory` adapter, `voice` (Gemini Audio STT).
   - **Slice 2 (Action & Research):** Live `web_search` (Gemini Google Search grounding), `todos` & scheduled reminders + Web Push (VAPID, Apple APNs + Google FCM).
   - **Slice 3 (Google Workspace & Settings):** `settings` control center (`gmailSendEnabled` draft-only default), multi-account `google` OAuth2 (AES-256-GCM encrypted tokens) for Calendar + Gmail.
   - **Slice 4 (Docs & Mandrel Bridge):** `docs` (PDF/CSV/Markdown/text upload + hybrid pgvector/FTS search) and `mandrel` (HTTP/MCP bridge to Mandrel engineering memory).

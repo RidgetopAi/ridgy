@@ -179,7 +179,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<RidgyAppC
       status: 'ok',
       service: 'ridgy-server',
       models: {
-        hydrogen: config.geminiModelHydrogen,
+        helium: config.geminiModelHelium,
         neon: config.geminiModelNeon,
         stt: config.geminiModelStt,
       },

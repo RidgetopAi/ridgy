@@ -413,7 +413,7 @@ export function ChatView() {
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  {streaming.modelTier === 'neon' ? 'Neon' : 'Hydrogen'}
+                  {streaming.modelTier === 'neon' ? 'Neon' : 'Helium'}
                 </span>
               </div>
               <div className="px-4 py-3.5">
@@ -503,20 +503,20 @@ export function ChatView() {
             </div>
           )}
 
-          {/* Hydrogen -> Neon escalation toggle */}
+          {/* Helium -> Neon escalation toggle */}
           <div className="mb-2 flex items-center justify-between">
             <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => setModelTier('hydrogen')}
+                onClick={() => setModelTier('helium')}
                 className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
-                  modelTier === 'hydrogen'
+                  modelTier === 'helium'
                     ? 'bg-sky-500/20 text-sky-300'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Cpu className="h-3.5 w-3.5" />
-                Hydrogen
+                Helium
               </button>
               <button
                 type="button"

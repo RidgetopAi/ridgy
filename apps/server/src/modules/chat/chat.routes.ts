@@ -21,7 +21,10 @@ const updateThreadSchema = z.object({
 const sendMessageSchema = z
   .object({
     text: z.string().max(40_000).default(''),
-    modelTier: z.enum(['hydrogen', 'neon']).optional(),
+    modelTier: z
+      .enum(['helium', 'neon', 'hydrogen'])
+      .optional()
+      .transform((tier) => (tier === 'hydrogen' ? 'helium' : tier)),
     attachmentIds: z.array(z.string().uuid()).max(6).optional(),
   })
   .refine((d) => d.text.trim().length > 0 || (d.attachmentIds?.length ?? 0) > 0, {
@@ -142,7 +145,7 @@ export function registerChatRoutes(
         req.user!.id,
         id,
         parsed.data.text,
-        parsed.data.modelTier ?? 'hydrogen',
+        parsed.data.modelTier ?? 'helium',
         emit,
         parsed.data.attachmentIds ?? []
       );

@@ -12,7 +12,7 @@ async function main() {
 
   await ctx.app.listen({ port: ctx.config.port, host: ctx.config.host });
   console.log(
-    `Ridgy server listening on http://${ctx.config.host}:${ctx.config.port} (Hydrogen=${ctx.config.geminiModelHydrogen}, Neon=${ctx.config.geminiModelNeon})`
+    `Ridgy server listening on http://${ctx.config.host}:${ctx.config.port} (Helium=${ctx.config.geminiModelHelium}, Neon=${ctx.config.geminiModelNeon})`
   );
 }
 

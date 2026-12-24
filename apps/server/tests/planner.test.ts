@@ -235,7 +235,7 @@ test('Planner integration: sync from Docs, CRUD, drag-and-drop swap, lastVisited
     const toolCtx = {
       userId: user.id,
       memoryConversationId: 'conv-test',
-      modelTier: 'hydrogen' as const,
+      modelTier: 'helium' as const,
       gmailSendEnabled: false,
       mandrelEnabled: false,
       mandrelDefaultProject: null,

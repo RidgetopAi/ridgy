@@ -505,8 +505,8 @@ export function buildAgentToolDeclarations(
     }
   );
 
-  // Architecture hook: Hydrogen can autonomously escalate hard reasoning to Neon
-  if (modelTier === 'hydrogen') {
+  // Architecture hook: Helium can autonomously escalate hard reasoning to Neon
+  if (modelTier === 'helium') {
     tools.push({
       name: 'escalate_to_neon',
       description:

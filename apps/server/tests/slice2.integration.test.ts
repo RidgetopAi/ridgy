@@ -116,7 +116,7 @@ test('Slice 2 integration: Todos CRUD, due-reminder idempotency, Push subscripti
     const toolCtx = {
       userId: user.id,
       memoryConversationId: '00000000-0000-0000-0000-000000000000',
-      modelTier: 'hydrogen' as const,
+      modelTier: 'helium' as const,
       gmailSendEnabled: false,
       mandrelEnabled: false,
       mandrelDefaultProject: null,
